@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { BarChart3, Upload, LogIn, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BarChart3, Upload, LogIn, ChevronLeft, ChevronRight, ListTree } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFechamento } from '../../context/FechamentoContext';
 import { supabase } from '../../lib/supabase';
@@ -33,6 +33,12 @@ const Sidebar = () => {
       title: 'Fechamento',
       icon: BarChart3,
       path: '/',
+      badge: null,
+    },
+    {
+      title: 'Balancete',
+      icon: ListTree,
+      path: '/balancete',
       badge: null,
     },
     {
