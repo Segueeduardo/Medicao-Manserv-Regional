@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useFechamento } from '../context/FechamentoContext';
+import { useAuth } from '../context/AuthContext';
 import type { BalanceteUT, Coluna, ContaArvore, LinhaBalancete } from '../types/balancete.types';
 import {
   acharResumo, grupoDaConta, lerLinhaTabela, montarArvore, percentualApos, valor, variacao,
@@ -358,16 +359,12 @@ const Balancete = () => {
   const [atual, setAtual] = useState<BalanceteUT | null>(null);
   const [carregandoUt, setCarregandoUt] = useState(false);
   const [periodo, setPeriodo] = useState<Periodo>('mes');
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { perfil } = useAuth();
+  // Admin importa para qualquer UT; coordenador, só para as UTs dele
+  const podeImportar = perfil?.papel === 'admin' || (perfil?.uts.length ?? 0) > 0;
   const [importando, setImportando] = useState(false);
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
   const [destaque, setDestaque] = useState<string | null>(null);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setIsAdmin(!!session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => setIsAdmin(!!session));
-    return () => subscription.unsubscribe();
-  }, []);
 
   const carregarIndice = useCallback(async () => {
     const { data, error } = await supabase
@@ -388,16 +385,18 @@ const Balancete = () => {
     carregarIndice();
   }, [carregarIndice]);
 
-  // Nome da UT: o salvo no balancete ou, se vazio, o do fechamento
+  // Nome da UT: o salvo no balancete ou, se vazio, o do perfil ou do fechamento
   const nomeFechamento = useCallback(
     (codigo: string) => {
+      const doPerfil = perfil?.uts.find((u) => u.codigo === codigo)?.nome;
+      if (doPerfil) return doPerfil;
       for (const m of meses) {
         const u = m.fechamento.uts.find((x) => x.codigo === codigo);
         if (u) return u.nome;
       }
       return '';
     },
-    [meses]
+    [meses, perfil]
   );
   const nomeUt = useCallback((i: { utCodigo: string; utNome: string }) => i.utNome || nomeFechamento(i.utCodigo) || i.utCodigo, [nomeFechamento]);
 
@@ -479,7 +478,7 @@ const Balancete = () => {
     );
   }
 
-  const painelImportar = isAdmin && importando && (
+  const painelImportar = podeImportar && importando && (
     <ImportarBalancete
       mesInicial={mes ?? meses[0]?.mes ?? null}
       onFechar={() => setImportando(false)}
@@ -490,7 +489,7 @@ const Balancete = () => {
     />
   );
 
-  const botaoImportar = isAdmin && !importando && (
+  const botaoImportar = podeImportar && !importando && (
     <button
       type="button"
       onClick={() => setImportando(true)}
@@ -512,14 +511,9 @@ const Balancete = () => {
           <h1 className="text-2xl font-extrabold tracking-tight mb-2">Nenhum balancete publicado</h1>
           <p className="text-muted-foreground max-w-md mb-6">
             {erroIndice ?? 'O balancete mostra, conta a conta, de onde veio o resultado de cada UT no fechamento.'}
-            {!isAdmin && !erroIndice && ' Assim que um administrador importar, ele aparece aqui.'}
+            {!podeImportar && !erroIndice && ' Assim que for importado, ele aparece aqui.'}
           </p>
           {botaoImportar}
-          {!isAdmin && (
-            <Link to="/login" className="text-sm font-semibold text-muted-foreground hover:text-foreground underline underline-offset-4">
-              Entrar como administrador
-            </Link>
-          )}
         </div>
       </div>
     );
@@ -632,7 +626,7 @@ const Balancete = () => {
               ))}
             </div>
             {botaoImportar}
-            {isAdmin && atual && (
+            {podeImportar && atual && (
               <button
                 type="button"
                 onClick={remover}

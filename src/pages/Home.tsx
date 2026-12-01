@@ -3,6 +3,7 @@ import { Upload, Search, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { useFechamento } from '../context/FechamentoContext';
+import { useAuth } from '../context/AuthContext';
 import type { FiltroCategoria, ValoresUT } from '../types/fechamento.types';
 import { TOLERANCIA_PP } from '../types/fechamento.types';
 import { classificar, fmtMoeda, fmtPct, fmtPP, rotuloMes, rotuloMesCurto, totaisDoFechamento } from '../lib/fechamento';
@@ -32,6 +33,7 @@ const Indicador = ({ titulo, real, orcado, dif }: { titulo: string; real: string
 
 const Home = () => {
   const { fechamento, ultimaAtualizacao, carregando, meses, mesSelecionado, selecionarMes } = useFechamento();
+  const { isAdmin } = useAuth();
   const [filtro, setFiltro] = useState<FiltroCategoria>('todas');
   const [busca, setBusca] = useState('');
 
@@ -79,15 +81,19 @@ const Home = () => {
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight mb-2">Nenhum fechamento carregado</h1>
         <p className="text-muted-foreground max-w-md mb-6">
-          Importe a planilha de fechamento de medição (Orç x Real) para ver as UTs classificadas por %MB.
+          {isAdmin
+            ? 'Importe a planilha de fechamento de medição (Orç x Real) para ver as UTs classificadas por %MB.'
+            : 'Ainda não há fechamento publicado para as suas UTs. Assim que o administrador publicar, ele aparece aqui.'}
         </p>
-        <Link
-          to="/admin"
-          className="bg-primary text-primary-foreground px-6 py-3 rounded-xl font-bold flex items-center gap-2 hover:opacity-90 transition-opacity"
-        >
-          <Upload className="w-4 h-4" />
-          Importar planilha
-        </Link>
+        {isAdmin && (
+          <Link
+            to="/admin"
+            className="bg-primary text-primary-foreground px-6 py-3 rounded-xl font-bold flex items-center gap-2 hover:opacity-90 transition-opacity"
+          >
+            <Upload className="w-4 h-4" />
+            Importar planilha
+          </Link>
+        )}
       </div>
     );
   }

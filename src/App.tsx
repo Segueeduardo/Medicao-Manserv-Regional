@@ -1,77 +1,94 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { Loader2, LogOut, ShieldAlert } from 'lucide-react';
 import Home from './pages/Home.tsx';
-import AdminLogin from './pages/AdminLogin.tsx';
+import Login from './pages/AdminLogin.tsx';
 import Admin from './pages/Admin.tsx';
 import Balancete from './pages/Balancete.tsx';
 import Sidebar from './components/layout/Sidebar.tsx';
 import Navbar from './components/layout/Navbar.tsx';
 import { FechamentoProvider } from './context/FechamentoContext.tsx';
-import { ReactNode, useEffect, useState } from 'react';
-import { supabase } from './lib/supabase';
+import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 
-// Componente para proteger rotas administrativas
-const ProtectedRoute = ({ children }: { children: ReactNode }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+const Carregando = () => (
+  <div className="flex h-screen items-center justify-center bg-background text-foreground">
+    <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+  </div>
+);
 
-  useEffect(() => {
-    // 1. Verificar sessão atual no Supabase
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setIsAuthenticated(!!session);
-    });
-
-    // 2. Escutar mudanças de estado da autenticação
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsAuthenticated(!!session);
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  // Enquanto a verificação não termina, exibimos um loading (ou null para evitar piscar tela)
-  if (isAuthenticated === null) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background text-foreground">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+/** Logado, mas sem perfil cadastrado no banco */
+const SemPerfil = () => {
+  const { session, sair } = useAuth();
+  return (
+    <div className="flex h-screen items-center justify-center bg-background text-foreground p-6">
+      <div className="max-w-md text-center">
+        <div className="w-14 h-14 rounded-2xl bg-brand flex items-center justify-center mx-auto mb-5">
+          <ShieldAlert className="w-7 h-7 text-brand-foreground" />
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight mb-2">Acesso ainda não liberado</h1>
+        <p className="text-muted-foreground mb-6">
+          O usuário {session?.user.email} entrou, mas ainda não tem perfil de acesso. Peça ao administrador para liberar.
+        </p>
+        <button
+          type="button"
+          onClick={sair}
+          className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-bold inline-flex items-center gap-2 hover:opacity-90"
+        >
+          <LogOut className="w-4 h-4" />
+          Sair
+        </button>
       </div>
-    );
-  }
-  
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-  
-  return <>{children}</>;
+    </div>
+  );
+};
+
+/** Área logada: barra lateral, topo e os dados do fechamento */
+const AreaLogada = () => {
+  const { session, perfil, carregando } = useAuth();
+  if (carregando) return <Carregando />;
+  if (!session) return <Navigate to="/login" replace />;
+  if (!perfil) return <SemPerfil />;
+  return (
+    // key: troca de usuário recarrega os dados do zero
+    <FechamentoProvider key={session.user.id}>
+      <div className="flex h-screen bg-background text-foreground overflow-hidden">
+        <Sidebar />
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          <Navbar />
+          <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+    </FechamentoProvider>
+  );
+};
+
+const SoAdmin = () => {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <Admin /> : <Navigate to="/" replace />;
+};
+
+const PaginaLogin = () => {
+  const { session, carregando } = useAuth();
+  if (carregando) return <Carregando />;
+  return session ? <Navigate to="/" replace /> : <Login />;
 };
 
 function App() {
   return (
-    <FechamentoProvider>
+    <AuthProvider>
       <Router>
-        <div className="flex h-screen bg-background text-foreground overflow-hidden">
-          <Sidebar />
-          <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-            <Navbar />
-            <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/balancete" element={<Balancete />} />
-                <Route path="/login" element={<AdminLogin />} />
-                <Route 
-                  path="/admin" 
-                  element={
-                    <ProtectedRoute>
-                      <Admin />
-                    </ProtectedRoute>
-                  } 
-                />
-              </Routes>
-            </main>
-          </div>
-        </div>
+        <Routes>
+          <Route path="/login" element={<PaginaLogin />} />
+          <Route element={<AreaLogada />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/balancete" element={<Balancete />} />
+            <Route path="/admin" element={<SoAdmin />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </Router>
-    </FechamentoProvider>
+    </AuthProvider>
   );
 }
 

@@ -50,19 +50,18 @@ export const FechamentoProvider: React.FC<{ children: ReactNode }> = ({ children
   useEffect(() => {
     async function loadData() {
       try {
-        const { data, error } = await supabase
-          .from(TABELA)
-          .select('payload, updated_at')
-          .eq('id', 1)
-          .single();
+        // Função do banco (migração 20261202000000): o admin recebe todas as UTs;
+        // o coordenador, só as dele
+        const { data, error } = await supabase.rpc('fechamento_visivel');
 
         if (error) {
-          if (error.code !== 'PGRST116') console.error('Erro na Query do Supabase:', error);
+          console.error('Erro na Query do Supabase:', error);
           return;
         }
 
         // Aceita o histórico de meses e também o formato antigo (um único fechamento)
-        if (data) aplicar(lerHistorico(data.payload, data.updated_at));
+        const r = data as { payload: unknown; updated_at: string } | null;
+        if (r) aplicar(lerHistorico(r.payload, r.updated_at));
       } catch (err) {
         console.error('Falha geral ao conectar Supabase:', err);
       } finally {

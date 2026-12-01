@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { Upload, FileSpreadsheet, Loader2, AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFechamento } from '../../context/FechamentoContext';
+import { useAuth } from '../../context/AuthContext';
 import { RE_CODIGO_UT, acharResumo, parseBalancete, type BalanceteLido, valor } from '../../lib/balancete';
 import { ehMesValido, fmtMoeda, mesAnterior, rotuloMes } from '../../lib/fechamento';
 
@@ -15,24 +16,29 @@ interface Props {
 /** Painel de importação do balancete (só aparece para quem está logado) */
 const ImportarBalancete: React.FC<Props> = ({ mesInicial, onPublicado, onFechar }) => {
   const { meses } = useFechamento();
+  const { perfil } = useAuth();
+  // Coordenador só escolhe entre as UTs dele (o banco também barra as demais)
+  const utsCoordenador = perfil?.papel === 'coordenador' ? perfil.uts : null;
   const [lido, setLido] = useState<BalanceteLido | null>(null);
   const [arquivo, setArquivo] = useState('');
   const [mes, setMes] = useState(mesInicial ?? mesAnterior());
-  const [ut, setUt] = useState('');
-  const [nome, setNome] = useState('');
+  const [ut, setUt] = useState(utsCoordenador?.[0]?.codigo ?? '');
+  const [nome, setNome] = useState(utsCoordenador?.[0]?.nome ?? '');
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   // UTs conhecidas pelos fechamentos publicados, para sugerir código e nome
   const utsConhecidas = useMemo(() => {
+    if (utsCoordenador) return utsCoordenador;
     const mapa = new Map<string, string>();
     for (const m of meses) for (const u of m.fechamento.uts) if (u.codigo) mapa.set(u.codigo, u.nome);
     return [...mapa].map(([codigo, n]) => ({ codigo, nome: n })).sort((a, b) => a.nome.localeCompare(b.nome));
-  }, [meses]);
+  }, [meses, utsCoordenador]);
 
   const escolherUt = (texto: string) => {
     const codigo = texto.match(RE_CODIGO_UT)?.[0] ?? texto.trim();
+    if (utsCoordenador && !utsCoordenador.some((u) => u.codigo === codigo)) return;
     setUt(codigo);
     const conhecida = utsConhecidas.find((u) => u.codigo === codigo);
     if (conhecida) setNome(conhecida.nome);
@@ -120,6 +126,22 @@ const ImportarBalancete: React.FC<Props> = ({ mesInicial, onPublicado, onFechar 
         </label>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
+          {utsCoordenador ? (
+            <label className="block sm:col-span-2">
+              <span className="text-sm font-semibold">UT</span>
+              <select
+                value={ut}
+                onChange={(e) => escolherUt(e.target.value)}
+                className="mt-2 block w-full h-10 px-3 rounded-xl border border-input bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                {utsCoordenador.map((u) => (
+                  <option key={u.codigo} value={u.codigo}>
+                    {u.codigo} · {u.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
           <label className="block sm:col-span-2">
             <span className="text-sm font-semibold">UT</span>
             <input
@@ -135,10 +157,12 @@ const ImportarBalancete: React.FC<Props> = ({ mesInicial, onPublicado, onFechar 
               ))}
             </datalist>
           </label>
+          )}
           <label className="block">
             <span className="text-sm font-semibold">Nome da UT</span>
             <input
               value={nome}
+              readOnly={!!utsCoordenador}
               onChange={(e) => setNome(e.target.value)}
               placeholder="JOHNSON & JOHNSON OBRAS - MF-SJC"
               className="mt-2 block w-full h-10 px-3 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
