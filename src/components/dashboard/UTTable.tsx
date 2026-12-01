@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ChevronDown, ChevronUp, ChevronsUpDown, MessageSquareText, CalendarClock, AlertOctagon, Pencil, Loader2, Check,
+  ChevronDown, ChevronUp, ChevronsUpDown, MessageSquareText, CalendarClock, AlertOctagon, Pencil, Loader2, Check, ListTree,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useFechamento } from '../../context/FechamentoContext';
 import type { Categoria, UT, ValoresUT } from '../../types/fechamento.types';
 import { TOLERANCIA_PP } from '../../types/fechamento.types';
@@ -181,8 +182,28 @@ const Justificativa: React.FC<{ ut: UT }> = ({ ut }) => {
   );
 };
 
+/** Leva ao balancete da UT no mês em exibição */
+const LinkBalancete: React.FC<{ ut: UT }> = ({ ut }) => {
+  const { mesSelecionado } = useFechamento();
+  if (!ut.codigo) return null;
+  const p = new URLSearchParams({ ut: ut.codigo });
+  if (mesSelecionado) p.set('mes', mesSelecionado);
+  return (
+    <Link
+      to={`/balancete?${p}`}
+      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-border bg-card hover:bg-accent transition-colors"
+    >
+      <ListTree className="w-3.5 h-3.5" />
+      Ver balancete desta UT
+    </Link>
+  );
+};
+
 const DetalheUT: React.FC<{ ut: UT; categoria: Categoria; metaMB: number }> = ({ ut, categoria, metaMB }) => (
   <div className="p-5 md:p-6 bg-muted border-b border-border space-y-5">
+    <div className="flex justify-end -mb-2">
+      <LinkBalancete ut={ut} />
+    </div>
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <BlocoValores titulo="Orçamento" v={ut.orcamento} />
       <BlocoValores titulo="Real" v={ut.real} destaque={CATEGORIA_COR[categoria].texto} />
