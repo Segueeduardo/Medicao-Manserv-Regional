@@ -1,0 +1,34 @@
+-- Cadastro de perfis. Rode no SQL Editor DEPOIS de criar o usuário em
+-- Authentication > Users (o e-mail precisa existir lá). Pode rodar de novo
+-- sempre que mudar alguém: atualiza papel, nome e UTs.
+
+-- Administrador
+insert into public.perfis (user_id, papel, nome)
+select id, 'admin', 'Regis Silva' from auth.users where lower(email) = 'regis.silva@manserv.com'
+on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
+
+-- Coordenador: Eduardo Domingos
+insert into public.perfis (user_id, papel, nome)
+select id, 'coordenador', 'Eduardo Domingos' from auth.users where lower(email) = 'eduardo.domingos@manserv.com.br'
+on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
+
+delete from public.coordenador_uts
+ where user_id = (select id from auth.users where lower(email) = 'eduardo.domingos@manserv.com.br');
+
+insert into public.coordenador_uts (user_id, ut_codigo, ut_nome)
+select u.id, x.codigo, x.nome
+  from auth.users u
+ cross join (values
+   ('9.01.0456.002', 'SBT - MF-OSASCO-SP'),
+   ('9.01.0456.003', 'SBT - MF-SUMARÉ-SP'),
+   ('9.02.0384.020', 'JOHNSON & JOHNSON - PROJETOS'),
+   ('9.03.0879.000', 'BECOOPER - MAN.PRED-MF-SÃO JOSÉ DOS CAMPOS')
+ ) as x(codigo, nome)
+ where lower(u.email) = 'eduardo.domingos@manserv.com.br';
+
+-- Conferência: deve listar os dois usuários e as 4 UTs do Eduardo
+select u.email, p.papel, p.nome, c.ut_codigo, c.ut_nome
+  from public.perfis p
+  join auth.users u on u.id = p.user_id
+  left join public.coordenador_uts c on c.user_id = p.user_id
+ order by p.papel, u.email, c.ut_codigo;

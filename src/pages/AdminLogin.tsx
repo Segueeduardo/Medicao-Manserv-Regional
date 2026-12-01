@@ -21,15 +21,15 @@ const AdminLogin = () => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     
     if (error) {
-      setError('Credenciais inválidas. Verifique seu e-mail e senha no Supabase.');
+      setError('E-mail ou senha incorretos.');
       setLoading(false);
     } else {
-      navigate('/admin');
+      navigate('/', { replace: true });
     }
   };
 
   return (
-    <div className="relative -m-4 md:-m-6 lg:-m-8 min-h-[calc(100vh-4rem)] flex items-center justify-center lg:justify-end p-4 sm:p-8 lg:pr-[8%] overflow-hidden bg-black">
+    <div className="relative min-h-screen flex items-center justify-center lg:justify-end p-4 sm:p-8 lg:pr-[8%] overflow-hidden bg-black">
       {/* Foto da sede Manserv: cópia desfocada preenche a tela, a nítida aparece inteira */}
       <img src={sede} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl brightness-50" />
       <img
@@ -48,8 +48,8 @@ const AdminLogin = () => {
 
         <div className="mb-8 text-center relative z-10">
           <img src={logo} alt="Manserv" className="h-20 w-auto mx-auto mb-6" />
-          <h2 className="text-3xl font-bold tracking-tight mb-2">Importar dados</h2>
-          <p className="text-black/60 font-medium">Entre para publicar a planilha de fechamento</p>
+          <h1 className="text-3xl font-bold tracking-tight mb-2">Fechamento de medição</h1>
+          <p className="text-black/60 font-medium">Entre com seu e-mail e senha da Manserv</p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-6 relative z-10">

@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { BarChart3, Upload, LogIn, ChevronLeft, ChevronRight, ListTree } from 'lucide-react';
+import { BarChart3, Upload, LogOut, ChevronLeft, ChevronRight, ListTree } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFechamento } from '../../context/FechamentoContext';
-import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../context/AuthContext';
 import logo from '@/assets/manserv-logo.png';
 import marca from '@/assets/manserv-mark.png';
 
@@ -11,24 +11,9 @@ const Sidebar = () => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const location = useLocation();
   const { totalUTs } = useFechamento();
+  const { isAdmin, sair } = useAuth();
 
-
-
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setIsAdmin(!!session);
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsAdmin(!!session);
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const menuItems = [
+  const todos = [
     {
       title: 'Fechamento',
       icon: BarChart3,
@@ -44,10 +29,13 @@ const Sidebar = () => {
     {
       title: 'Importar Dados',
       icon: Upload,
-      path: isAdmin ? '/admin' : '/login',
-      badge: null
+      path: '/admin',
+      badge: null,
+      soAdmin: true,
     },
   ];
+  // Importar Dados só aparece para o administrador
+  const menuItems = todos.filter((item) => !('soAdmin' in item) || isAdmin);
 
   return (
     <div
@@ -119,22 +107,20 @@ const Sidebar = () => {
         ))}
       </nav>
 
-      {/* Login */}
+      {/* Sair */}
       <div className="px-3 mb-2 mt-auto">
-        <Link
-          to="/login"
-          title={isCollapsed ? 'Login' : undefined}
+        <button
+          type="button"
+          onClick={sair}
+          title={isCollapsed ? 'Sair' : undefined}
           className={cn(
-            'flex items-center gap-3 py-2.5 rounded-lg transition-all duration-200 text-sm group',
-            isCollapsed ? 'justify-center px-0' : 'px-4',
-            location.pathname === '/login'
-              ? 'bg-accent text-foreground font-semibold'
-              : 'text-muted-foreground hover:text-foreground hover:bg-accent'
+            'w-full flex items-center gap-3 py-2.5 rounded-lg transition-all duration-200 text-sm group text-muted-foreground hover:text-foreground hover:bg-accent',
+            isCollapsed ? 'justify-center px-0' : 'px-4'
           )}
         >
-          <LogIn className="w-5 h-5 shrink-0" />
-          {!isCollapsed && <span className="whitespace-nowrap overflow-hidden">Login</span>}
-        </Link>
+          <LogOut className="w-5 h-5 shrink-0" />
+          {!isCollapsed && <span className="whitespace-nowrap overflow-hidden">Sair</span>}
+        </button>
       </div>
 
       {/* Status Bar */}
