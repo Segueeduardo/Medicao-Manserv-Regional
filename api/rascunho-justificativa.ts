@@ -3,14 +3,14 @@
  *
  * Recebe o contexto montado na tela do Balancete (src/lib/justificativaIA.ts):
  * justificativas dos meses anteriores, números do fechamento e do balancete e
- * as anotações do coordenador. Confere o login no Supabase e se o usuário pode
- * ver a UT, e pede o texto ao modelo pelo Vercel AI Gateway (autenticação OIDC
+ * as anotações do coordenador. Confere o login no Supabase e se o usuário
+ * é admin, e pede o texto ao modelo pelo Vercel AI Gateway (autenticação OIDC
  * do próprio deploy na Vercel; localmente, AI_GATEWAY_API_KEY).
  */
 import { generateText } from 'ai';
 import { createClient } from '@supabase/supabase-js';
 
-const MODELO = process.env.AI_GATEWAY_MODEL || 'anthropic/claude-sonnet-5.5';
+const MODELO = process.env.AI_GATEWAY_MODEL || 'anthropic/claude-haiku-5.5';
 const MAX_CONTEXTO = 60_000;
 
 const INSTRUCOES = `Você ajuda a Manserv (facilities: manutenção predial, limpeza, utilidades, serviços) a escrever a justificativa do fechamento mensal de uma UT (unidade de trabalho, um contrato com um cliente). A justificativa vai para o campo "Fatos Relevantes no Real" da planilha de fechamento, lida pela diretoria regional.
@@ -62,17 +62,9 @@ export async function POST(request: Request): Promise<Response> {
   const { data: u, error: errUser } = await sb.auth.getUser(token);
   if (errUser || !u.user) return json(401, { erro: 'Sessão expirada. Entre de novo.' });
 
+  // O agente é só do admin (cada rascunho gasta créditos do AI Gateway)
   const { data: perfil } = await sb.from('perfis').select('papel').eq('user_id', u.user.id).maybeSingle();
-  if (!perfil) return json(403, { erro: 'Usuário sem perfil de acesso.' });
-  if (perfil.papel !== 'admin') {
-    const { data: minha } = await sb
-      .from('coordenador_uts')
-      .select('ut_codigo')
-      .eq('user_id', u.user.id)
-      .eq('ut_codigo', utCodigo)
-      .maybeSingle();
-    if (!minha) return json(403, { erro: 'Você não tem acesso a esta UT.' });
-  }
+  if (perfil?.papel !== 'admin') return json(403, { erro: 'Só o administrador pode gerar rascunho com IA.' });
 
   const { contextoCoordenador, rascunhoAtual, ...dados } = contexto as Record<string, unknown>;
   const prompt = [
