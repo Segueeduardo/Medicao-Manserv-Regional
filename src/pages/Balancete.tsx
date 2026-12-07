@@ -16,6 +16,15 @@ import ImportarBalancete from '../components/balancete/ImportarBalancete';
 
 type Periodo = 'mes' | 'acum';
 
+interface Coordenador {
+  id: string;
+  nome: string;
+  uts: string[];
+}
+
+/** Valor do filtro para as UTs que não estão com nenhum coordenador */
+const SEM_COORD = 'sem';
+
 interface ItemIndice {
   utCodigo: string;
   utNome: string;
@@ -359,7 +368,8 @@ const Balancete = () => {
   const [atual, setAtual] = useState<BalanceteUT | null>(null);
   const [carregandoUt, setCarregandoUt] = useState(false);
   const [periodo, setPeriodo] = useState<Periodo>('mes');
-  const { perfil } = useAuth();
+  const { perfil, isAdmin } = useAuth();
+  const [coordenadores, setCoordenadores] = useState<Coordenador[]>([]);
   // Admin importa para qualquer UT; coordenador, só para as UTs dele
   const podeImportar = perfil?.papel === 'admin' || (perfil?.uts.length ?? 0) > 0;
   const [importando, setImportando] = useState(false);
@@ -385,6 +395,31 @@ const Balancete = () => {
     carregarIndice();
   }, [carregarIndice]);
 
+  // Coordenadores e UTs de cada um, para o filtro do admin (coordenador já só vê as dele)
+  useEffect(() => {
+    if (!isAdmin) {
+      setCoordenadores([]);
+      return;
+    }
+    let cancelado = false;
+    Promise.all([
+      supabase.from('perfis').select('user_id, nome').eq('papel', 'coordenador').order('nome'),
+      supabase.from('coordenador_uts').select('user_id, ut_codigo'),
+    ]).then(([{ data: ps }, { data: us }]) => {
+      if (cancelado) return;
+      setCoordenadores(
+        (ps ?? []).map((p) => ({
+          id: p.user_id,
+          nome: p.nome || 'Sem nome',
+          uts: (us ?? []).filter((u) => u.user_id === p.user_id).map((u) => u.ut_codigo),
+        }))
+      );
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [isAdmin]);
+
   // Nome da UT: o salvo no balancete ou, se vazio, o do perfil ou do fechamento
   const nomeFechamento = useCallback(
     (codigo: string) => {
@@ -403,18 +438,33 @@ const Balancete = () => {
   const mesesDisponiveis = useMemo(() => [...new Set((indice ?? []).map((i) => i.mes))].sort().reverse(), [indice]);
   const mesParam = params.get('mes');
   const utParam = params.get('ut');
+  const coordParam = params.get('coord');
+  const coord = coordParam === SEM_COORD || coordenadores.some((c) => c.id === coordParam) ? coordParam : null;
+  const utsFiltro = useMemo(() => {
+    if (!coord) return null;
+    if (coord === SEM_COORD) {
+      const comCoord = new Set(coordenadores.flatMap((c) => c.uts));
+      return (codigo: string) => !comCoord.has(codigo);
+    }
+    const uts = new Set(coordenadores.find((c) => c.id === coord)?.uts ?? []);
+    return (codigo: string) => uts.has(codigo);
+  }, [coord, coordenadores]);
   const mes = mesParam && (mesesDisponiveis.includes(mesParam) || !indice) ? mesParam : mesesDisponiveis[0] ?? mesParam;
   const utsDoMes = useMemo(
-    () => (indice ?? []).filter((i) => i.mes === mes).sort((a, b) => nomeUt(a).localeCompare(nomeUt(b))),
-    [indice, mes, nomeUt]
+    () =>
+      (indice ?? [])
+        .filter((i) => i.mes === mes && (!utsFiltro || utsFiltro(i.utCodigo)))
+        .sort((a, b) => nomeUt(a).localeCompare(nomeUt(b))),
+    [indice, mes, nomeUt, utsFiltro]
   );
   const ut = utParam && utsDoMes.some((i) => i.utCodigo === utParam) ? utParam : utParam && indice === null ? utParam : utsDoMes[0]?.utCodigo ?? null;
   const pedidoSemBalancete = !!utParam && !!indice && !(indice.some((i) => i.utCodigo === utParam && i.mes === mes));
 
-  const escolher = (novoUt: string | null, novoMes: string | null) => {
+  const escolher = (novoUt: string | null, novoMes: string | null, novoCoord: string | null = coord) => {
     const p = new URLSearchParams();
     if (novoMes) p.set('mes', novoMes);
     if (novoUt) p.set('ut', novoUt);
+    if (novoCoord) p.set('coord', novoCoord);
     setParams(p, { replace: true });
   };
 
@@ -596,7 +646,26 @@ const Balancete = () => {
         </div>
 
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-          <label className="block w-full md:max-w-xl">
+          <div className="flex flex-col sm:flex-row gap-3 w-full md:max-w-3xl">
+          {isAdmin && coordenadores.length > 0 && (
+            <label className="block w-full sm:max-w-[16rem] shrink-0">
+              <span className="text-xs font-semibold text-muted-foreground">Coordenador</span>
+              <select
+                value={coord ?? ''}
+                onChange={(e) => escolher(null, mes, e.target.value || null)}
+                className="mt-1 block w-full h-11 px-3 rounded-xl border border-input bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="">Todos</option>
+                {coordenadores.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome} ({c.uts.length} {c.uts.length === 1 ? 'UT' : 'UTs'})
+                  </option>
+                ))}
+                <option value={SEM_COORD}>Sem coordenador</option>
+              </select>
+            </label>
+          )}
+          <label className="block w-full">
             <span className="text-xs font-semibold text-muted-foreground">UT ({utsDoMes.length} com balancete neste mês)</span>
             <select
               value={ut ?? ''}
@@ -604,6 +673,7 @@ const Balancete = () => {
               className="mt-1 block w-full h-11 px-3 rounded-xl border border-input bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
             >
               {pedidoSemBalancete && ut && <option value={ut}>{nomeUt({ utCodigo: ut, utNome: '' })} (sem balancete)</option>}
+              {!ut && utsDoMes.length === 0 && <option value="">Nenhuma UT com balancete neste mês</option>}
               {utsDoMes.map((i) => (
                 <option key={i.utCodigo} value={i.utCodigo}>
                   {nomeUt(i)} · {i.utCodigo}
@@ -611,6 +681,7 @@ const Balancete = () => {
               ))}
             </select>
           </label>
+          </div>
           <div className="flex items-center gap-2 flex-wrap">
             <div role="group" aria-label="Período" className="inline-flex rounded-xl border border-border p-1 bg-card">
               {(['mes', 'acum'] as const).map((p) => (
@@ -647,9 +718,11 @@ const Balancete = () => {
         </div>
       ) : !atual ? (
         <div className="bg-card rounded-2xl border border-border p-10 text-center">
-          <h2 className="text-lg font-bold mb-1">Balancete desta UT ainda não foi importado</h2>
+          <h2 className="text-lg font-bold mb-1">{!ut && coord ? 'Nenhum balancete para este filtro' : 'Balancete desta UT ainda não foi importado'}</h2>
           <p className="text-sm text-muted-foreground">
-            {mes ? `Não há balancete de ${rotuloMes(mes)} para esta UT.` : 'Escolha um mês e uma UT.'} Escolha outra UT na lista acima.
+            {!ut && coord
+              ? `Nenhuma UT deste coordenador tem balancete de ${mes ? rotuloMes(mes) : 'este mês'}. Escolha outro coordenador ou outro mês.`
+              : `${mes ? `Não há balancete de ${rotuloMes(mes)} para esta UT.` : 'Escolha um mês e uma UT.'} Escolha outra UT na lista acima.`}
           </p>
         </div>
       ) : (
