@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { useFechamento } from '../context/FechamentoContext';
 import { useAuth } from '../context/AuthContext';
+import { FiltroCoordenador, useCoordenadorFiltro } from '../context/CoordenadorFiltroContext';
 import type { FiltroCategoria, ValoresUT } from '../types/fechamento.types';
 import { TOLERANCIA_PP } from '../types/fechamento.types';
 import { classificar, fmtMoeda, fmtPct, fmtPP, rotuloMes, rotuloMesCurto, totaisDoFechamento } from '../lib/fechamento';
@@ -32,8 +33,14 @@ const Indicador = ({ titulo, real, orcado, dif }: { titulo: string; real: string
 );
 
 const Home = () => {
-  const { fechamento, ultimaAtualizacao, carregando, meses, mesSelecionado, selecionarMes } = useFechamento();
+  const { fechamento: fechamentoMes, ultimaAtualizacao, carregando, meses, mesSelecionado, selecionarMes } = useFechamento();
   const { isAdmin } = useAuth();
+  const { filtroUt } = useCoordenadorFiltro();
+  // Com coordenador escolhido, tudo (totais, ranking, cartões e tabela) considera só as UTs dele
+  const fechamento = useMemo(
+    () => (fechamentoMes && filtroUt ? { ...fechamentoMes, uts: fechamentoMes.uts.filter((u) => filtroUt(u.codigo)), total: null } : fechamentoMes),
+    [fechamentoMes, filtroUt]
+  );
   const [filtro, setFiltro] = useState<FiltroCategoria>('todas');
   const [busca, setBusca] = useState('');
 
@@ -73,7 +80,7 @@ const Home = () => {
     );
   }
 
-  if (!fechamento || fechamento.uts.length === 0) {
+  if (!fechamentoMes || fechamentoMes.uts.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-6">
         <div className="w-16 h-16 rounded-2xl bg-brand flex items-center justify-center mb-6">
@@ -98,6 +105,7 @@ const Home = () => {
     );
   }
 
+  if (!fechamento) return null;
   const total = totaisDoFechamento(fechamento);
   const difMoeda = (v: ValoresUT, campo: 'recLiq' | 'mb') => `${v[campo] > 0 ? '+' : ''}${fmtMoeda(v[campo])}`;
 
@@ -153,13 +161,16 @@ const Home = () => {
           )}
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-1">
-          <p className="text-sm text-muted-foreground">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-1">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3 min-w-0">
+          <FiltroCoordenador className="w-full sm:w-64 shrink-0" onTrocar={() => setBusca('')} />
+          <p className="text-sm text-muted-foreground sm:pb-3">
             Orçado x real{fechamento.periodo ? ` em ${fechamento.periodo}` : ''}. Meta de %MB de {curto(metaMB)}; de{' '}
             {curto(metaMB - TOLERANCIA_PP)} a {curto(metaMB + TOLERANCIA_PP)} a UT está em linha.
           </p>
+          </div>
           {ultimaAtualizacao && (
-            <p className="text-xs text-muted-foreground whitespace-nowrap">
+            <p className="text-xs text-muted-foreground whitespace-nowrap sm:pb-3">
               Atualizado em {ultimaAtualizacao.toLocaleDateString('pt-BR')} às{' '}
               {ultimaAtualizacao.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
             </p>

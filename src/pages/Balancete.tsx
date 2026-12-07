@@ -1,29 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
-  ChevronRight, FileSpreadsheet, Loader2, Search, X, Upload, Trash2, TrendingUp, TrendingDown, MessageSquareText,
+  ChevronRight, FileSpreadsheet, Loader2, Search, X, Upload, Trash2, TrendingUp, TrendingDown,
   ChevronsDownUp, ChevronsUpDown,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useFechamento } from '../context/FechamentoContext';
 import { useAuth } from '../context/AuthContext';
+import { FiltroCoordenador, useCoordenadorFiltro } from '../context/CoordenadorFiltroContext';
 import type { BalanceteUT, Coluna, ContaArvore, LinhaBalancete } from '../types/balancete.types';
 import {
   acharResumo, grupoDaConta, lerLinhaTabela, montarArvore, percentualApos, valor, variacao,
 } from '../lib/balancete';
 import { fmtMoeda, fmtPct, fmtPP, rotuloMes, rotuloMesCurto } from '../lib/fechamento';
 import ImportarBalancete from '../components/balancete/ImportarBalancete';
+import RascunhoJustificativa from '../components/balancete/RascunhoJustificativa';
 
 type Periodo = 'mes' | 'acum';
-
-interface Coordenador {
-  id: string;
-  nome: string;
-  uts: string[];
-}
-
-/** Valor do filtro para as UTs que não estão com nenhum coordenador */
-const SEM_COORD = 'sem';
 
 interface ItemIndice {
   utCodigo: string;
@@ -63,58 +56,111 @@ const Indicador: React.FC<{ titulo: string; real: string; orcado: string; dif: s
   </div>
 );
 
-/* ────────── O que mais ajudou / pesou ────────── */
+/* ────────── O que explica o resultado ────────── */
 
-const ListaMovimentos: React.FC<{
-  titulo: string;
-  icone: React.ReactNode;
-  itens: ContaArvore[];
+/**
+ * Um quadro só: se a margem ficou abaixo do orçado, mostra o que mais pesou;
+ * se ficou acima, o que mais ajudou. Dá para ver o outro lado num clique.
+ */
+const Analise: React.FC<{
+  folhas: ContaArvore[];
   periodo: Periodo;
-  max: number;
-  vazio: string;
+  /** Margem real − orçada no período (positivo = acima do orçado) */
+  difMargem: number;
   onAbrir: (c: ContaArvore) => void;
-}> = ({ titulo, icone, itens, periodo, max, vazio, onAbrir }) => {
+}> = ({ folhas, periodo, difMargem, onAbrir }) => {
+  const foiBem = difMargem >= 0;
+  const [lado, setLado] = useState<'pesou' | 'ajudou'>(foiBem ? 'ajudou' : 'pesou');
   const k = COLS[periodo];
+  const ordenadas = [...folhas].sort((a, b) => variacao(a, periodo) - variacao(b, periodo));
+  const pesou = ordenadas.filter((c) => variacao(c, periodo) <= -0.5).slice(0, 6);
+  const ajudou = ordenadas.filter((c) => variacao(c, periodo) >= 0.5).reverse().slice(0, 6);
+  const itens = lado === 'pesou' ? pesou : ajudou;
+  const max = Math.max(0, ...itens.map((c) => Math.abs(variacao(c, periodo))));
+  const outro = lado === 'pesou' ? ajudou : pesou;
+  const quando = periodo === 'mes' ? 'no mês' : 'no acumulado';
+
   return (
-    <div className="bg-card rounded-2xl border border-border p-5">
-      <h3 className="text-sm font-bold flex items-center gap-2 mb-4">
-        {icone}
-        {titulo}
-      </h3>
+    <section className="bg-card rounded-2xl border border-border p-5 md:p-6" aria-label="O que explica o resultado">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
+        <div>
+          <h3 className="text-base font-bold flex items-center gap-2">
+            {lado === 'pesou' ? (
+              <TrendingDown className="w-5 h-5 text-red-600 dark:text-red-400" />
+            ) : (
+              <TrendingUp className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
+            )}
+            {lado === 'pesou' ? 'O que mais pesou no resultado' : 'O que mais ajudou o resultado'}
+          </h3>
+          <p className="text-sm text-muted-foreground mt-1">
+            A margem ficou{' '}
+            <strong className={foiBem ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
+              {fmtMoeda(Math.abs(difMargem))} {foiBem ? 'acima' : 'abaixo'} do orçado
+            </strong>{' '}
+            {quando}.
+          </p>
+        </div>
+        {outro.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setLado(lado === 'pesou' ? 'ajudou' : 'pesou')}
+            className="self-start text-xs font-semibold text-muted-foreground hover:text-foreground underline underline-offset-4 whitespace-nowrap"
+          >
+            {lado === 'pesou' ? `Ver o que ajudou (${outro.length})` : `Ver o que pesou (${outro.length})`}
+          </button>
+        )}
+      </div>
+
       {itens.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{vazio}</p>
+        <p className="text-sm text-muted-foreground">
+          {lado === 'pesou' ? 'Nenhuma conta abaixo do orçado.' : 'Nenhuma conta acima do orçado.'}
+        </p>
       ) : (
-        <ol className="space-y-3">
-          {itens.map((c) => {
-            const d = variacao(c, periodo);
-            const largura = max > 0 ? Math.max(4, (Math.abs(d) / max) * 100) : 0;
-            return (
-              <li key={c.codigo}>
-                <button
-                  type="button"
-                  onClick={() => onAbrir(c)}
-                  className="w-full text-left group rounded-lg -mx-2 px-2 py-1.5 hover:bg-muted transition-colors"
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-sm font-semibold leading-snug group-hover:underline underline-offset-2">{c.nome}</span>
-                    <span className={`text-sm font-bold tabular-nums whitespace-nowrap ${corVar(d)}`}>{sinal(d)}</span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${d > 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
-                      style={{ width: `${largura}%` }}
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                    {c.codigo} · {grupoDaConta(c.codigo)} · orç. {fmtNum(valor(c, k.orc))}, real {fmtNum(valor(c, k.real))}
-                  </p>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="overflow-x-auto -mx-2">
+          <table className="w-full min-w-[560px] text-left">
+            <thead>
+              <tr className="text-xs">
+                <th className="px-2 pb-2 font-semibold text-muted-foreground">Conta</th>
+                <th className="px-2 pb-2 font-bold text-foreground text-right w-32">Orçado</th>
+                <th className="px-2 pb-2 font-bold text-foreground text-right w-32">Real</th>
+                <th className="px-2 pb-2 font-semibold text-muted-foreground text-right w-32">Diferença</th>
+              </tr>
+            </thead>
+            <tbody>
+              {itens.map((c) => {
+                const d = variacao(c, periodo);
+                const largura = max > 0 ? Math.max(4, (Math.abs(d) / max) * 100) : 0;
+                return (
+                  <tr key={c.codigo} onClick={() => onAbrir(c)} className="cursor-pointer hover:bg-muted transition-colors group">
+                    <td className="px-2 py-2.5 border-t border-border/60 align-top">
+                      <span className="text-sm font-semibold leading-snug group-hover:underline underline-offset-2">{c.nome}</span>
+                      <span className="block text-xs text-muted-foreground tabular-nums mt-0.5">
+                        {c.codigo} · {grupoDaConta(c.codigo)}
+                      </span>
+                      <span className="mt-1.5 block h-1.5 rounded-full bg-muted overflow-hidden max-w-[280px]">
+                        <span
+                          className={`block h-full rounded-full ${d > 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
+                          style={{ width: `${largura}%` }}
+                        />
+                      </span>
+                    </td>
+                    <td className="px-2 py-2.5 border-t border-border/60 align-top text-right text-base font-semibold tabular-nums whitespace-nowrap">
+                      {fmtNum(valor(c, k.orc))}
+                    </td>
+                    <td className="px-2 py-2.5 border-t border-border/60 align-top text-right text-base font-bold tabular-nums whitespace-nowrap">
+                      {fmtNum(valor(c, k.real))}
+                    </td>
+                    <td className={`px-2 py-2.5 border-t border-border/60 align-top text-right text-base font-bold tabular-nums whitespace-nowrap ${corVar(d)}`}>
+                      {sinal(d)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
-    </div>
+    </section>
   );
 };
 
@@ -175,9 +221,9 @@ const LinhaValores: React.FC<{ l: LinhaBalancete; periodo: Periodo; pct?: boolea
   const f = pct ? (n: number) => fmtPct(n) : fmtNum;
   return (
     <>
-      <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap">{f(orc)}</td>
-      <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap text-muted-foreground">{f(valor(l, k.radar))}</td>
-      <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-semibold">{f(real)}</td>
+      <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-semibold bg-muted/40">{f(orc)}</td>
+      <td className="px-3 py-2 text-xs text-right tabular-nums whitespace-nowrap text-muted-foreground">{f(valor(l, k.radar))}</td>
+      <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-bold bg-muted/40">{f(real)}</td>
       <td className={`px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-semibold ${pct ? '' : corVar(d)}`}>
         {pct ? fmtPP(d) : sinal(d)}
       </td>
@@ -295,9 +341,9 @@ const TabelaBalancete: React.FC<{
           <thead>
             <tr className="bg-muted">
               <th className="px-5 py-3 text-xs font-semibold text-muted-foreground border-b border-border">Descrição da conta</th>
-              <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Orçado</th>
+              <th className="px-3 py-3 text-sm font-bold text-foreground border-b border-border text-right">Orçado</th>
               <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Radar</th>
-              <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Real</th>
+              <th className="px-3 py-3 text-sm font-bold text-foreground border-b border-border text-right">Real</th>
               <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Real − Orç.</th>
               <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">%</th>
             </tr>
@@ -368,8 +414,8 @@ const Balancete = () => {
   const [atual, setAtual] = useState<BalanceteUT | null>(null);
   const [carregandoUt, setCarregandoUt] = useState(false);
   const [periodo, setPeriodo] = useState<Periodo>('mes');
-  const { perfil, isAdmin } = useAuth();
-  const [coordenadores, setCoordenadores] = useState<Coordenador[]>([]);
+  const { perfil } = useAuth();
+  const { coord, filtroUt: utsFiltro } = useCoordenadorFiltro();
   // Admin importa para qualquer UT; coordenador, só para as UTs dele
   const podeImportar = perfil?.papel === 'admin' || (perfil?.uts.length ?? 0) > 0;
   const [importando, setImportando] = useState(false);
@@ -395,31 +441,6 @@ const Balancete = () => {
     carregarIndice();
   }, [carregarIndice]);
 
-  // Coordenadores e UTs de cada um, para o filtro do admin (coordenador já só vê as dele)
-  useEffect(() => {
-    if (!isAdmin) {
-      setCoordenadores([]);
-      return;
-    }
-    let cancelado = false;
-    Promise.all([
-      supabase.from('perfis').select('user_id, nome').eq('papel', 'coordenador').order('nome'),
-      supabase.from('coordenador_uts').select('user_id, ut_codigo'),
-    ]).then(([{ data: ps }, { data: us }]) => {
-      if (cancelado) return;
-      setCoordenadores(
-        (ps ?? []).map((p) => ({
-          id: p.user_id,
-          nome: p.nome || 'Sem nome',
-          uts: (us ?? []).filter((u) => u.user_id === p.user_id).map((u) => u.ut_codigo),
-        }))
-      );
-    });
-    return () => {
-      cancelado = true;
-    };
-  }, [isAdmin]);
-
   // Nome da UT: o salvo no balancete ou, se vazio, o do perfil ou do fechamento
   const nomeFechamento = useCallback(
     (codigo: string) => {
@@ -438,17 +459,6 @@ const Balancete = () => {
   const mesesDisponiveis = useMemo(() => [...new Set((indice ?? []).map((i) => i.mes))].sort().reverse(), [indice]);
   const mesParam = params.get('mes');
   const utParam = params.get('ut');
-  const coordParam = params.get('coord');
-  const coord = coordParam === SEM_COORD || coordenadores.some((c) => c.id === coordParam) ? coordParam : null;
-  const utsFiltro = useMemo(() => {
-    if (!coord) return null;
-    if (coord === SEM_COORD) {
-      const comCoord = new Set(coordenadores.flatMap((c) => c.uts));
-      return (codigo: string) => !comCoord.has(codigo);
-    }
-    const uts = new Set(coordenadores.find((c) => c.id === coord)?.uts ?? []);
-    return (codigo: string) => uts.has(codigo);
-  }, [coord, coordenadores]);
   const mes = mesParam && (mesesDisponiveis.includes(mesParam) || !indice) ? mesParam : mesesDisponiveis[0] ?? mesParam;
   const utsDoMes = useMemo(
     () =>
@@ -460,11 +470,10 @@ const Balancete = () => {
   const ut = utParam && utsDoMes.some((i) => i.utCodigo === utParam) ? utParam : utParam && indice === null ? utParam : utsDoMes[0]?.utCodigo ?? null;
   const pedidoSemBalancete = !!utParam && !!indice && !(indice.some((i) => i.utCodigo === utParam && i.mes === mes));
 
-  const escolher = (novoUt: string | null, novoMes: string | null, novoCoord: string | null = coord) => {
+  const escolher = (novoUt: string | null, novoMes: string | null) => {
     const p = new URLSearchParams();
     if (novoMes) p.set('mes', novoMes);
     if (novoUt) p.set('ut', novoUt);
-    if (novoCoord) p.set('coord', novoCoord);
     setParams(p, { replace: true });
   };
 
@@ -580,10 +589,8 @@ const Balancete = () => {
   const colab = acharResumo(linhas, '** numero de colaboradores');
 
   const folhas = arvore.filter((c) => c.folha);
-  const ordenadas = [...folhas].sort((a, b) => variacao(a, periodo) - variacao(b, periodo));
-  const pesou = ordenadas.filter((c) => variacao(c, periodo) <= -0.5).slice(0, 8);
-  const ajudou = ordenadas.filter((c) => variacao(c, periodo) >= 0.5).reverse().slice(0, 8);
-  const maxMov = Math.max(0, ...[...pesou, ...ajudou].map((c) => Math.abs(variacao(c, periodo))));
+  // Sem a linha de margem no arquivo, soma as variações das contas
+  const difMargem = mb ? valor(mb, k.real) - valor(mb, k.orc) : folhas.reduce((s, c) => s + variacao(c, periodo), 0);
   const grupos = arvore.filter((c) => c.nivel === 0);
 
   const utFechamento = atual
@@ -647,24 +654,7 @@ const Balancete = () => {
 
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
           <div className="flex flex-col sm:flex-row gap-3 w-full md:max-w-3xl">
-          {isAdmin && coordenadores.length > 0 && (
-            <label className="block w-full sm:max-w-[16rem] shrink-0">
-              <span className="text-xs font-semibold text-muted-foreground">Coordenador</span>
-              <select
-                value={coord ?? ''}
-                onChange={(e) => escolher(null, mes, e.target.value || null)}
-                className="mt-1 block w-full h-11 px-3 rounded-xl border border-input bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="">Todos</option>
-                {coordenadores.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome} ({c.uts.length} {c.uts.length === 1 ? 'UT' : 'UTs'})
-                  </option>
-                ))}
-                <option value={SEM_COORD}>Sem coordenador</option>
-              </select>
-            </label>
-          )}
+          <FiltroCoordenador className="w-full sm:max-w-[16rem] shrink-0" onTrocar={() => escolher(null, mes)} />
           <label className="block w-full">
             <span className="text-xs font-semibold text-muted-foreground">UT ({utsDoMes.length} com balancete neste mês)</span>
             <select
@@ -756,39 +746,24 @@ const Balancete = () => {
             )}
           </section>
 
-          {utFechamento?.justificativa && (
-            <section className="bg-card rounded-2xl border border-border p-5" aria-label="Justificativa do fechamento">
-              <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 mb-2">
-                <MessageSquareText className="w-3.5 h-3.5" />
-                Justificativa no fechamento de {rotuloMes(atual.mes)}
-              </p>
-              <p className="text-sm leading-relaxed whitespace-pre-line max-w-[90ch]">{utFechamento.justificativa}</p>
-              <Link to="/" className="inline-block mt-3 text-xs font-semibold text-muted-foreground hover:text-foreground underline underline-offset-4">
-                Ver no fechamento
-              </Link>
-            </section>
-          )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <ListaMovimentos
-              titulo="O que mais pesou no resultado"
-              icone={<TrendingDown className="w-4 h-4 text-red-600 dark:text-red-400" />}
-              itens={pesou}
-              periodo={periodo}
-              max={maxMov}
-              vazio="Nenhuma conta abaixo do orçado."
-              onAbrir={abrirConta}
-            />
-            <ListaMovimentos
-              titulo="O que mais ajudou o resultado"
-              icone={<TrendingUp className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />}
-              itens={ajudou}
-              periodo={periodo}
-              max={maxMov}
-              vazio="Nenhuma conta acima do orçado."
-              onAbrir={abrirConta}
-            />
-          </div>
+          <Analise
+            key={`${atual.utCodigo}-${atual.mes}-${periodo}`}
+            folhas={folhas}
+            periodo={periodo}
+            difMargem={difMargem}
+            onAbrir={abrirConta}
+          />
+
+          <RascunhoJustificativa
+            key={`${atual.utCodigo}-${atual.mes}`}
+            utCodigo={atual.utCodigo}
+            utNome={nomeUt(atual)}
+            mes={atual.mes}
+            linhas={linhas}
+            arvore={arvore}
+            utFechamento={utFechamento}
+          />
 
           {mb && <Ponte grupos={grupos} periodo={periodo} mbOrc={valor(mb, k.orc)} mbReal={valor(mb, k.real)} onAbrir={abrirConta} />}
 
