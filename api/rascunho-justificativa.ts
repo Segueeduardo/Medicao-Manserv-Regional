@@ -97,13 +97,19 @@ export async function POST(request: Request): Promise<Response> {
     return json(200, { texto });
   } catch (err) {
     console.error('Erro no AI Gateway:', err);
+    // Só o admin chega aqui: devolve também a mensagem original do AI Gateway
     const msg = err instanceof Error ? err.message : String(err);
-    if (/credit|budget|quota|payment/i.test(msg)) {
-      return json(402, { erro: 'Sem créditos no AI Gateway da Vercel. Confira o saldo no painel da Vercel.' });
+    const status = (err as { statusCode?: unknown })?.statusCode;
+    const detalhe = `${typeof status === 'number' ? `HTTP ${status}: ` : ''}${msg}`.replace(/\s+/g, ' ').trim().slice(0, 600);
+    if (/credit card|card on file|verify/i.test(msg)) {
+      return json(402, { erro: 'O AI Gateway pede a verificação do cartão na Vercel para liberar o crédito grátis.', detalhe });
+    }
+    if (/credit|budget|quota|payment|insufficient/i.test(msg)) {
+      return json(402, { erro: 'Sem créditos no AI Gateway da Vercel.', detalhe });
     }
     if (/auth|oidc|api key|unauthorized|401/i.test(msg)) {
-      return json(500, { erro: 'O AI Gateway não está habilitado para este projeto na Vercel.' });
+      return json(500, { erro: 'O AI Gateway não aceitou a autenticação deste projeto na Vercel.', detalhe });
     }
-    return json(502, { erro: 'O agente não respondeu agora. Tente de novo em instantes.' });
+    return json(502, { erro: 'O agente não respondeu agora. Tente de novo em instantes.', detalhe });
   }
 }

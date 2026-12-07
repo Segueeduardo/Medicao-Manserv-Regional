@@ -106,7 +106,10 @@ const RascunhoJustificativa: React.FC<{
       });
       const corpo = (r.headers.get('content-type') ?? '').includes('application/json') ? await r.json() : null;
       if (!corpo) throw new Error('O agente só funciona no site publicado na Vercel.');
-      if (!r.ok) throw new Error(corpo.erro ?? 'O agente não respondeu.');
+      if (!r.ok) {
+        const base = corpo.erro ?? 'O agente não respondeu.';
+        throw new Error(corpo.detalhe ? `${base} Mensagem do AI Gateway: ${corpo.detalhe}` : base);
+      }
       setTexto(String(corpo.texto ?? '').slice(0, LIMITE));
       setAviso({ tipo: 'ok', texto: 'Rascunho gerado. Revise, complete os trechos entre colchetes e salve.' });
     } catch (err) {
