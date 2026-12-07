@@ -10,7 +10,7 @@
 import { generateText } from 'ai';
 import { createClient } from '@supabase/supabase-js';
 
-const MODELO = process.env.AI_GATEWAY_MODEL || 'anthropic/claude-sonnet-5.5';
+const MODELO = process.env.AI_GATEWAY_MODEL || 'anthropic/claude-haiku-5.5';
 const MAX_CONTEXTO = 60_000;
 
 const INSTRUCOES = `Você ajuda a Manserv (facilities: manutenção predial, limpeza, utilidades, serviços) a escrever a justificativa do fechamento mensal de uma UT (unidade de trabalho, um contrato com um cliente). A justificativa vai para o campo "Fatos Relevantes no Real" da planilha de fechamento, lida pela diretoria regional.
