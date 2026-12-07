@@ -10,7 +10,8 @@
 import { generateText } from 'ai';
 import { createClient } from '@supabase/supabase-js';
 
-const MODELO = process.env.AI_GATEWAY_MODEL || 'anthropic/claude-haiku-5.5';
+// Modelo do plano grátis do AI Gateway (lista em vercel.com/ai-gateway/models?freeTier=true)
+const MODELO = process.env.AI_GATEWAY_MODEL || 'google/gemini-2.5-flash';
 const MAX_CONTEXTO = 60_000;
 
 const INSTRUCOES = `Você ajuda a Manserv (facilities: manutenção predial, limpeza, utilidades, serviços) a escrever a justificativa do fechamento mensal de uma UT (unidade de trabalho, um contrato com um cliente). A justificativa vai para o campo "Fatos Relevantes no Real" da planilha de fechamento, lida pela diretoria regional.
@@ -85,7 +86,9 @@ export async function POST(request: Request): Promise<Response> {
       model: MODELO,
       instructions: INSTRUCOES,
       prompt,
-      maxOutputTokens: 1200,
+      // Raciocínio curto para ler os números; o limite cobre o raciocínio e o texto
+      reasoning: 'low',
+      maxOutputTokens: 3000,
       temperature: 0.3,
     });
     const texto = text
