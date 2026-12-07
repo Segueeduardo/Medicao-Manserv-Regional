@@ -14,7 +14,7 @@ export const SEM_COORD = 'sem';
 const CHAVE = 'filtro-coordenador';
 
 interface CoordenadorFiltroContextType {
-  /** Coordenadores e UTs de cada um (vazio para quem não é admin) */
+  /** Coordenadores e UTs de cada um (vazio para coordenador) */
   coordenadores: Coordenador[];
   /** id do coordenador escolhido, SEM_COORD, ou null para todos */
   coord: string | null;
@@ -26,16 +26,16 @@ interface CoordenadorFiltroContextType {
 const Ctx = createContext<CoordenadorFiltroContextType | undefined>(undefined);
 
 /**
- * Filtro de coordenador do admin, o mesmo no Fechamento e no Balancete:
+ * Filtro de coordenador do admin e do gerente, o mesmo no Fechamento e no Balancete:
  * escolher um coordenador numa tela já vale na outra.
  */
 export const CoordenadorFiltroProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const { isAdmin } = useAuth();
+  const { veTudo } = useAuth();
   const [coordenadores, setCoordenadores] = useState<Coordenador[]>([]);
   const [escolhido, setEscolhido] = useState<string | null>(() => sessionStorage.getItem(CHAVE));
 
   useEffect(() => {
-    if (!isAdmin) {
+    if (!veTudo) {
       setCoordenadores([]);
       return;
     }
@@ -56,7 +56,7 @@ export const CoordenadorFiltroProvider: React.FC<{ children: ReactNode }> = ({ c
     return () => {
       cancelado = true;
     };
-  }, [isAdmin]);
+  }, [veTudo]);
 
   const setCoord = useCallback((c: string | null) => {
     setEscolhido(c);
@@ -86,7 +86,7 @@ export const useCoordenadorFiltro = (): CoordenadorFiltroContextType => {
   return ctx;
 };
 
-/** Select de coordenador; só aparece para o admin e quando há coordenadores cadastrados */
+/** Select de coordenador; só aparece para admin e gerente, quando há coordenadores cadastrados */
 export const FiltroCoordenador: React.FC<{ className?: string; onTrocar?: () => void }> = ({ className = '', onTrocar }) => {
   const { coordenadores, coord, setCoord } = useCoordenadorFiltro();
   if (coordenadores.length === 0) return null;

@@ -7,6 +7,11 @@ insert into public.perfis (user_id, papel, nome)
 select id, 'admin', 'Regis Silva' from auth.users where lower(email) = 'regis.silva@manserv.com'
 on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
 
+-- Gerente: Ewerton Cardoso (vê tudo como o admin; não importa planilhas nem usa o agente de IA)
+insert into public.perfis (user_id, papel, nome)
+select id, 'gerente', 'Ewerton Cardoso' from auth.users where lower(email) = 'ewerton.cardoso@manserv.com.br'
+on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
+
 -- Coordenador: Eduardo Domingos
 insert into public.perfis (user_id, papel, nome)
 select id, 'coordenador', 'Eduardo Domingos' from auth.users where lower(email) = 'eduardo.domingos@manserv.com.br'
@@ -128,7 +133,7 @@ select u.id, x.codigo, x.nome
  ) as x(codigo, nome)
  where lower(u.email) = 'renata.silva@manserv.com.br';
 
--- Conferência: deve listar os sete usuários, as 4 UTs do Eduardo, a 1 da Larissa, as 12 do Vagner, as 6 do Edevaldo, as 6 do Edilson e as 2 da Renata
+-- Conferência: deve listar o admin, o gerente e os seis coordenadores com as UTs de cada um
 select u.email, p.papel, p.nome, c.ut_codigo, c.ut_nome
   from public.perfis p
   join auth.users u on u.id = p.user_id

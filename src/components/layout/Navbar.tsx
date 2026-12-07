@@ -27,6 +27,8 @@ const Navbar = () => {
   const nome = perfil?.nome || session?.user.email || '';
   const papel = perfil?.papel === 'admin'
     ? 'Administrador'
+    : perfil?.papel === 'gerente'
+    ? 'Gerente'
     : `Coordenador · ${perfil?.uts.length ?? 0} ${perfil?.uts.length === 1 ? 'UT' : 'UTs'}`;
 
   return (

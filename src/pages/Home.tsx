@@ -34,7 +34,7 @@ const Indicador = ({ titulo, real, orcado, dif }: { titulo: string; real: string
 
 const Home = () => {
   const { fechamento: fechamentoMes, ultimaAtualizacao, carregando, meses, mesSelecionado, selecionarMes } = useFechamento();
-  const { isAdmin } = useAuth();
+  const { isAdmin, veTudo } = useAuth();
   const { filtroUt } = useCoordenadorFiltro();
   // Com coordenador escolhido, tudo (totais, ranking, cartões e tabela) considera só as UTs dele
   const fechamento = useMemo(
@@ -90,6 +90,8 @@ const Home = () => {
         <p className="text-muted-foreground max-w-md mb-6">
           {isAdmin
             ? 'Importe a planilha de fechamento de medição (Orç x Real) para ver as UTs classificadas por %MB.'
+            : veTudo
+            ? 'Ainda não há fechamento publicado. Assim que o administrador publicar, ele aparece aqui.'
             : 'Ainda não há fechamento publicado para as suas UTs. Assim que o administrador publicar, ele aparece aqui.'}
         </p>
         {isAdmin && (
