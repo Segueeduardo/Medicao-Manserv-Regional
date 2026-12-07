@@ -8,6 +8,7 @@ import Sidebar from './components/layout/Sidebar.tsx';
 import Navbar from './components/layout/Navbar.tsx';
 import { FechamentoProvider } from './context/FechamentoContext.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
+import { CoordenadorFiltroProvider } from './context/CoordenadorFiltroContext.tsx';
 
 const Carregando = () => (
   <div className="flex h-screen items-center justify-center bg-background text-foreground">
@@ -50,6 +51,7 @@ const AreaLogada = () => {
   return (
     // key: troca de usuário recarrega os dados do zero
     <FechamentoProvider key={session.user.id}>
+      <CoordenadorFiltroProvider>
       <div className="flex h-screen bg-background text-foreground overflow-hidden">
         <Sidebar />
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -59,6 +61,7 @@ const AreaLogada = () => {
           </main>
         </div>
       </div>
+      </CoordenadorFiltroProvider>
     </FechamentoProvider>
   );
 };
