@@ -141,7 +141,9 @@ const RascunhoJustificativa: React.FC<{
             Justificativa de {rotuloMes(mes)}
           </h3>
           <p className="text-sm text-muted-foreground mt-1">
-            O agente lê as justificativas dos meses anteriores e este balancete e escreve um rascunho. Complete com o que você sabe da operação.
+            {isAdmin
+              ? 'O agente lê as justificativas dos meses anteriores e este balancete e escreve um rascunho. Complete com o que você sabe da operação.'
+              : 'Escreva o rascunho e conte o que você sabe da operação. O administrador revisa e envia para o fechamento.'}
           </p>
         </div>
         {utFechamento && (
@@ -174,7 +176,7 @@ const RascunhoJustificativa: React.FC<{
                 onChange={(e) => setTexto(e.target.value.slice(0, LIMITE))}
                 rows={9}
                 disabled={!!ocupado}
-                placeholder="Escreva aqui ou clique em Gerar rascunho com IA."
+                placeholder={isAdmin ? 'Escreva aqui ou clique em Gerar rascunho com IA.' : 'Escreva aqui a justificativa do mês.'}
                 className={campo}
               />
               <span className="mt-1 block text-xs text-muted-foreground text-right tabular-nums">
@@ -193,7 +195,10 @@ const RascunhoJustificativa: React.FC<{
                   className={campo}
                 />
               </label>
-              <p className="mt-1 text-xs text-muted-foreground">Vai junto para o agente e fica salvo com o rascunho.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {isAdmin ? 'Vai junto para o agente e fica salvo com o rascunho.' : 'Fica salvo com o rascunho e ajuda o administrador a fechar o texto.'}
+              </p>
+              {isAdmin && (
               <button
                 type="button"
                 onClick={gerar}
@@ -203,6 +208,7 @@ const RascunhoJustificativa: React.FC<{
                 {ocupado === 'gerar' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                 {ocupado === 'gerar' ? 'Escrevendo rascunho' : texto.trim() ? 'Melhorar rascunho com IA' : 'Gerar rascunho com IA'}
               </button>
+              )}
             </div>
           </div>
 
