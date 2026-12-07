@@ -42,7 +42,34 @@ select u.id, x.codigo, x.nome
  ) as x(codigo, nome)
  where lower(u.email) = 'larissa.vieira@manserv.com.br';
 
--- Conferência: deve listar os três usuários, as 4 UTs do Eduardo e a 1 da Larissa
+-- Coordenador: Vagner Teodoro
+insert into public.perfis (user_id, papel, nome)
+select id, 'coordenador', 'Vagner Teodoro' from auth.users where lower(email) = 'vagner.teodoro@manserv.com.br'
+on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
+
+delete from public.coordenador_uts
+ where user_id = (select id from auth.users where lower(email) = 'vagner.teodoro@manserv.com.br');
+
+insert into public.coordenador_uts (user_id, ut_codigo, ut_nome)
+select u.id, x.codigo, x.nome
+  from auth.users u
+ cross join (values
+   ('9.02.0223.006', 'DANFOSS DO BRASIL - MF-GUARATINGUETA'),
+   ('9.02.0409.009', 'GERDAU - SERVIÇOS-SÃO JOSÉ DOS CAMPOS'),
+   ('9.02.0409.017', 'GERDAU - MAN.PRED-MF-SÃO JOSÉ DOS CAMPOS'),
+   ('9.03.0223.007', 'EATON - MAN.PRED-MF-SÃO JOSÉ DOS CAMPOS'),
+   ('9.03.0459.001', 'AMSTED MAXION - SERVIÇOS-CRUZEIRO'),
+   ('9.03.0721.002', 'ARDAGH - MAN.PRED-MF-JACAREÍ'),
+   ('9.03.0721.003', 'ARDAGH - LIMP.PRED-MS-JACAREÍ'),
+   ('9.02.0773.000', 'PANASONIC - MAN.PRED-MF-SÃO JOSÉ DOS CAMPOS'),
+   ('9.06.0773.001', 'PANASONIC - MAN.PRED-MF-EXTREMA'),
+   ('9.03.0874.000', 'SCHLUMBERGER - MAN.PRED-MF-TAUBATÉ'),
+   ('9.03.0874.010', 'SCHLUMBERGER - LIMP.PRED-MS-TAUBATÉ'),
+   ('9.03.0874.011', 'SCHLUMBERGER - BOMBEIROS-MS-TAUBATÉ')
+ ) as x(codigo, nome)
+ where lower(u.email) = 'vagner.teodoro@manserv.com.br';
+
+-- Conferência: deve listar os quatro usuários, as 4 UTs do Eduardo, a 1 da Larissa e as 12 do Vagner
 select u.email, p.papel, p.nome, c.ut_codigo, c.ut_nome
   from public.perfis p
   join auth.users u on u.id = p.user_id
