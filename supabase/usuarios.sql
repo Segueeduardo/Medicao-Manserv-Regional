@@ -83,7 +83,6 @@ select u.id, x.codigo, x.nome
  cross join (values
    ('9.02.0857.000', 'MASTERFOODS - LIMP.CONS.AV-MS-GUARAREMA'),
    ('9.02.0857.001', 'MASTERFOODS - MAN.PRED-MF-GUARAREMA'),
-   ('9.03.0384.012', 'JOHNSON & JOHNSON - UTILIDADES'),
    ('9.02.0569.000', 'ICL - SERVIÇOS-SÃO JOSÉ DOS CAMPOS'),
    ('9.03.0493.010', 'SUZANO - LIMP.CONS.AV-MS-JACAREÍ'),
    ('9.03.0384.014', 'JOHNSON & JOHNSON - USINAGEM-MF-SÃO JOSÉ DOS CAMPOS'),
@@ -112,7 +111,24 @@ select u.id, x.codigo, x.nome
  ) as x(codigo, nome)
  where lower(u.email) = 'edilson.xavier@manserv.com.br';
 
--- Conferência: deve listar os seis usuários, as 4 UTs do Eduardo, a 1 da Larissa, as 12 do Vagner, as 7 do Edevaldo e as 6 do Edilson
+-- Coordenadora: Renata Silva (a UT 9.03.0384.012 era do Edevaldo)
+insert into public.perfis (user_id, papel, nome)
+select id, 'coordenador', 'Renata Silva' from auth.users where lower(email) = 'renata.silva@manserv.com.br'
+on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
+
+delete from public.coordenador_uts
+ where user_id = (select id from auth.users where lower(email) = 'renata.silva@manserv.com.br');
+
+insert into public.coordenador_uts (user_id, ut_codigo, ut_nome)
+select u.id, x.codigo, x.nome
+  from auth.users u
+ cross join (values
+   ('9.03.0384.012', 'JOHNSON & JOHNSON - UTILIDADES'),
+   ('9.03.0384.031', 'JOHNSON & JOHNSON – LIMPEZA - MF-SJC')
+ ) as x(codigo, nome)
+ where lower(u.email) = 'renata.silva@manserv.com.br';
+
+-- Conferência: deve listar os sete usuários, as 4 UTs do Eduardo, a 1 da Larissa, as 12 do Vagner, as 6 do Edevaldo, as 6 do Edilson e as 2 da Renata
 select u.email, p.papel, p.nome, c.ut_codigo, c.ut_nome
   from public.perfis p
   join auth.users u on u.id = p.user_id
