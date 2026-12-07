@@ -37,7 +37,7 @@ const RascunhoJustificativa: React.FC<{
   /** Linha da UT no fechamento do mês, se ela estiver lá */
   utFechamento: UT | undefined;
 }> = ({ utCodigo, utNome, mes, linhas, arvore, utFechamento }) => {
-  const { session, isAdmin } = useAuth();
+  const { session, isAdmin, veTudo } = useAuth();
   const { meses, salvarJustificativa } = useFechamento();
   const [texto, setTexto] = useState('');
   const [contexto, setContexto] = useState('');
@@ -146,6 +146,8 @@ const RascunhoJustificativa: React.FC<{
           <p className="text-sm text-muted-foreground mt-1">
             {isAdmin
               ? 'O agente lê as justificativas dos meses anteriores e este balancete e escreve um rascunho. Complete com o que você sabe da operação.'
+              : veTudo
+              ? 'Revise e ajuste o rascunho do coordenador ou do agente. Embaixo aparece quem salvou por último.'
               : 'Escreva o rascunho e conte o que você sabe da operação. O administrador revisa e envia para o fechamento.'}
           </p>
         </div>
@@ -199,7 +201,11 @@ const RascunhoJustificativa: React.FC<{
                 />
               </label>
               <p className="mt-1 text-xs text-muted-foreground">
-                {isAdmin ? 'Vai junto para o agente e fica salvo com o rascunho.' : 'Fica salvo com o rascunho e ajuda o administrador a fechar o texto.'}
+                {isAdmin
+                  ? 'Vai junto para o agente e fica salvo com o rascunho.'
+                  : veTudo
+                  ? 'Anotações do coordenador; ficam salvas com o rascunho.'
+                  : 'Fica salvo com o rascunho e ajuda o administrador a fechar o texto.'}
               </p>
               {isAdmin && (
               <button
@@ -239,7 +245,7 @@ const RascunhoJustificativa: React.FC<{
                 {ocupado === 'salvar' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 Salvar rascunho
               </button>
-              {isAdmin && (
+              {veTudo && (
                 <button
                   type="button"
                   onClick={enviar}

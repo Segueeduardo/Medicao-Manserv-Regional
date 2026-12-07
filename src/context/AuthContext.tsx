@@ -2,7 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useState, typ
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 
-export type Papel = 'admin' | 'coordenador';
+/** gerente vê tudo como o admin, mas não importa planilhas nem usa o agente de IA */
+export type Papel = 'admin' | 'gerente' | 'coordenador';
 
 export interface UtCoordenador {
   codigo: string;
@@ -22,6 +23,8 @@ interface AuthContextType {
   perfil: Perfil | null;
   carregando: boolean;
   isAdmin: boolean;
+  /** Admin ou gerente: enxerga todas as UTs e filtra por coordenador */
+  veTudo: boolean;
   sair: () => Promise<void>;
 }
 
@@ -32,9 +35,9 @@ async function buscarPerfil(userId: string): Promise<Perfil | null> {
     supabase.from('perfis').select('papel, nome').eq('user_id', userId).maybeSingle(),
     supabase.from('coordenador_uts').select('ut_codigo, ut_nome').eq('user_id', userId).order('ut_nome'),
   ]);
-  if (!p || (p.papel !== 'admin' && p.papel !== 'coordenador')) return null;
+  if (!p || !['admin', 'gerente', 'coordenador'].includes(p.papel)) return null;
   return {
-    papel: p.papel,
+    papel: p.papel as Papel,
     nome: p.nome ?? '',
     uts: (uts ?? []).map((u) => ({ codigo: u.ut_codigo, nome: u.ut_nome })),
   };
@@ -88,7 +91,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   return (
-    <AuthContext.Provider value={{ session, perfil, carregando, isAdmin: perfil?.papel === 'admin', sair }}>
+    <AuthContext.Provider value={{ session, perfil, carregando, isAdmin: perfil?.papel === 'admin', veTudo: perfil?.papel === 'admin' || perfil?.papel === 'gerente', sair }}>
       {children}
     </AuthContext.Provider>
   );
