@@ -91,7 +91,28 @@ select u.id, x.codigo, x.nome
  ) as x(codigo, nome)
  where lower(u.email) = 'edevaldo.vieira@manserv.com.br';
 
--- Conferência: deve listar os cinco usuários, as 4 UTs do Eduardo, a 1 da Larissa, as 12 do Vagner e as 7 do Edevaldo
+-- Coordenador: Edilson Xavier
+insert into public.perfis (user_id, papel, nome)
+select id, 'coordenador', 'Edilson Xavier' from auth.users where lower(email) = 'edilson.xavier@manserv.com.br'
+on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
+
+delete from public.coordenador_uts
+ where user_id = (select id from auth.users where lower(email) = 'edilson.xavier@manserv.com.br');
+
+insert into public.coordenador_uts (user_id, ut_codigo, ut_nome)
+select u.id, x.codigo, x.nome
+  from auth.users u
+ cross join (values
+   ('9.01.0776.000', 'CUMMINS - LIMP.PRED-MS-GUARULHOS'),
+   ('9.01.0776.001', 'CUMMINS - MAN.PRED-MF-GUARULHOS'),
+   ('9.01.0776.003', 'CUMMINS - LIMP.PRED-MS-GUARULHOS II'),
+   ('9.01.0776.004', 'CUMMINS - MAN.PRED-MF-GUARULHOS II'),
+   ('9.13.0776.009', 'CUMMINS - FULL SERV-MF-CAMPO GRANDE'),
+   ('9.13.0776.010', 'CUMMINS - FULL SERV-MF-CUIABÁ')
+ ) as x(codigo, nome)
+ where lower(u.email) = 'edilson.xavier@manserv.com.br';
+
+-- Conferência: deve listar os seis usuários, as 4 UTs do Eduardo, a 1 da Larissa, as 12 do Vagner, as 7 do Edevaldo e as 6 do Edilson
 select u.email, p.papel, p.nome, c.ut_codigo, c.ut_nome
   from public.perfis p
   join auth.users u on u.id = p.user_id
