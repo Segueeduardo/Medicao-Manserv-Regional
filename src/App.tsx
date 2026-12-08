@@ -1,9 +1,11 @@
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { Loader2, LogOut, ShieldAlert } from 'lucide-react';
 import Home from './pages/Home.tsx';
 import Login from './pages/AdminLogin.tsx';
 import Admin from './pages/Admin.tsx';
 import Balancete from './pages/Balancete.tsx';
+import ImportarSig from './pages/ImportarSig.tsx';
 import Sidebar from './components/layout/Sidebar.tsx';
 import Navbar from './components/layout/Navbar.tsx';
 import { FechamentoProvider } from './context/FechamentoContext.tsx';
@@ -45,8 +47,10 @@ const SemPerfil = () => {
 /** Área logada: barra lateral, topo e os dados do fechamento */
 const AreaLogada = () => {
   const { session, perfil, carregando } = useAuth();
+  const location = useLocation();
   if (carregando) return <Carregando />;
-  if (!session) return <Navigate to="/login" replace />;
+  // Guarda a página pedida para voltar a ela depois do login (ex.: /importar-sig aberta pelo SIG+)
+  if (!session) return <Navigate to="/login" replace state={{ voltarPara: location.pathname + location.search }} />;
   if (!perfil) return <SemPerfil />;
   return (
     // key: troca de usuário recarrega os dados do zero
@@ -66,15 +70,16 @@ const AreaLogada = () => {
   );
 };
 
-const SoAdmin = () => {
+const SoAdmin = ({ children }: { children: ReactNode }) => {
   const { isAdmin } = useAuth();
-  return isAdmin ? <Admin /> : <Navigate to="/" replace />;
+  return isAdmin ? children : <Navigate to="/" replace />;
 };
 
 const PaginaLogin = () => {
   const { session, carregando } = useAuth();
+  const voltarPara = (useLocation().state as { voltarPara?: string } | null)?.voltarPara ?? '/';
   if (carregando) return <Carregando />;
-  return session ? <Navigate to="/" replace /> : <Login />;
+  return session ? <Navigate to={voltarPara} replace /> : <Login />;
 };
 
 function App() {
@@ -86,7 +91,8 @@ function App() {
           <Route element={<AreaLogada />}>
             <Route path="/" element={<Home />} />
             <Route path="/balancete" element={<Balancete />} />
-            <Route path="/admin" element={<SoAdmin />} />
+            <Route path="/admin" element={<SoAdmin><Admin /></SoAdmin>} />
+            <Route path="/importar-sig" element={<SoAdmin><ImportarSig /></SoAdmin>} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

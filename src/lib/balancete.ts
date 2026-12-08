@@ -49,63 +49,78 @@ export interface BalanceteLido {
 export function parseBalancete(wb: XLSX.WorkBook, arquivo: string): BalanceteLido {
   for (const nomeAba of wb.SheetNames) {
     const linhas = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[nomeAba], { header: 1, defval: null, raw: true });
-    const iCab = linhas.findIndex((l) => Array.isArray(l) && l.some((c) => norm(c) === 'descricao da conta'));
-    if (iCab < 0) continue;
-
-    const cab = linhas[iCab];
-    const cDesc = cab.findIndex((c) => norm(c) === 'descricao da conta');
-    const posicao: Partial<Record<Coluna, number>> = {};
-    cab.forEach((c, i) => {
-      const col = colunaDoCabecalho(c);
-      if (col && posicao[col] === undefined) posicao[col] = i;
-    });
-    if (posicao.orcMes === undefined || posicao.realMes === undefined) {
-      throw new Error('Achei a coluna "Descrição da Conta", mas não as colunas "Orç.Mês" e "Real Mês".');
-    }
-
-    const resultado: LinhaBalancete[] = [];
-    for (const l of linhas.slice(iCab + 1)) {
-      if (!Array.isArray(l)) continue;
-      const descricao = String(l[cDesc] ?? '').replace(/\s+$/, '');
-      if (!descricao.trim()) continue;
-      const bruto = COLUNAS.map((c) => (posicao[c] === undefined ? null : num(l[posicao[c]!])));
-      if (bruto.every((x) => x === null)) continue;
-
-      const texto = descricao.trim();
-      const conta = separarConta(texto);
-      let tipo: TipoLinha;
-      if (conta) tipo = 'conta';
-      else if (texto.startsWith('%')) tipo = 'percentual';
-      else if (texto.startsWith('*')) tipo = 'indicador';
-      else tipo = 'resumo';
-
-      // Percentuais vêm como fração (0,183) ou já em pontos (18,3): guarda sempre em pontos
-      const v = tipo === 'percentual'
-        ? bruto.map((x) => (x === null ? null : Math.abs(x) <= 1.5 ? x * 100 : x))
-        : bruto;
-
-      resultado.push({
-        tipo,
-        descricao: texto,
-        codigo: conta?.codigo ?? '',
-        nome: conta?.nome ?? texto.replace(/^\*+\s*/, ''),
-        v,
-      });
-    }
-
-    const contas = resultado.filter((r) => r.tipo === 'conta').length;
-    if (contas === 0) throw new Error('A planilha não tem linhas do plano de contas (ex.: "3.1.1-RECEITA BRUTA").');
-
-    const topo = linhas.slice(0, iCab).flat().map((c) => String(c ?? '')).join(' ');
-    const utDetectada = arquivo.match(RE_CODIGO_UT)?.[0] ?? topo.match(RE_CODIGO_UT)?.[0] ?? null;
-
-    return {
-      balancete: { tipo: 'balancete', versao: 1, arquivo, linhas: resultado },
-      utDetectada,
-      contas,
-    };
+    const lido = lerLinhasBalancete(linhas, arquivo);
+    if (lido) return lido;
   }
   throw new Error('Não encontrei a coluna "Descrição da Conta". Confira se é o balancete exportado do SIG+.');
+}
+
+/**
+ * Lê as linhas de um balancete (da planilha ou da tabela que o SIG+ manda
+ * para o "Copiar"). Devolve null se não houver a coluna "Descrição da Conta".
+ */
+export function lerLinhasBalancete(linhas: unknown[][], arquivo: string): BalanceteLido | null {
+  const iCab = linhas.findIndex((l) => Array.isArray(l) && l.some((c) => norm(c) === 'descricao da conta'));
+  if (iCab < 0) return null;
+
+  const cab = linhas[iCab];
+  const cDesc = cab.findIndex((c) => norm(c) === 'descricao da conta');
+  const posicao: Partial<Record<Coluna, number>> = {};
+  cab.forEach((c, i) => {
+    const col = colunaDoCabecalho(c);
+    if (col && posicao[col] === undefined) posicao[col] = i;
+  });
+  if (posicao.orcMes === undefined || posicao.realMes === undefined) {
+    throw new Error('Achei a coluna "Descrição da Conta", mas não as colunas "Orç.Mês" e "Real Mês".');
+  }
+
+  const resultado: LinhaBalancete[] = [];
+  for (const l of linhas.slice(iCab + 1)) {
+    if (!Array.isArray(l)) continue;
+    const descricao = String(l[cDesc] ?? '').replace(/\s+$/, '');
+    if (!descricao.trim()) continue;
+    const celulas = COLUNAS.map((c) => (posicao[c] === undefined ? null : l[posicao[c]!]));
+    const bruto = celulas.map(num);
+    if (bruto.every((x) => x === null)) continue;
+
+    const texto = descricao.trim();
+    const conta = separarConta(texto);
+    let tipo: TipoLinha;
+    if (conta) tipo = 'conta';
+    else if (texto.startsWith('%')) tipo = 'percentual';
+    else if (texto.startsWith('*')) tipo = 'indicador';
+    else tipo = 'resumo';
+
+    // Percentuais vêm como fração (0,183), em pontos (18,3) ou como texto ("18,3%",
+    // já em pontos): guarda sempre em pontos
+    const v = tipo === 'percentual'
+      ? bruto.map((x, i) => {
+          if (x === null) return null;
+          if (typeof celulas[i] === 'string' && celulas[i].trim().endsWith('%')) return x;
+          return Math.abs(x) <= 1.5 ? x * 100 : x;
+        })
+      : bruto;
+
+    resultado.push({
+      tipo,
+      descricao: texto,
+      codigo: conta?.codigo ?? '',
+      nome: conta?.nome ?? texto.replace(/^\*+\s*/, ''),
+      v,
+    });
+  }
+
+  const contas = resultado.filter((r) => r.tipo === 'conta').length;
+  if (contas === 0) throw new Error('A planilha não tem linhas do plano de contas (ex.: "3.1.1-RECEITA BRUTA").');
+
+  const topo = linhas.slice(0, iCab).flat().map((c) => String(c ?? '')).join(' ');
+  const utDetectada = arquivo.match(RE_CODIGO_UT)?.[0] ?? topo.match(RE_CODIGO_UT)?.[0] ?? null;
+
+  return {
+    balancete: { tipo: 'balancete', versao: 1, arquivo, linhas: resultado },
+    utDetectada,
+    contas,
+  };
 }
 
 export function isBalancete(p: unknown): p is Balancete {
