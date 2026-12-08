@@ -1,12 +1,13 @@
 import type { ContaArvore, LinhaBalancete } from '../types/balancete.types';
 import { META_MB_PADRAO, type MesPublicado } from '../types/fechamento.types';
-import { acharResumo, valor, variacao } from './balancete';
+import { acharResumo, valor } from './balancete';
 import { rotuloMes } from './fechamento';
 
 /**
  * Dados que vão para o agente que escreve o rascunho da justificativa.
- * Só o balancete do mês (e a meta do fechamento): o agente escreve no
- * prompt padrão de análise de UTs, sem olhar justificativas anteriores.
+ * Só o balancete do mês (e a meta do fechamento) e as anotações do
+ * coordenador: o agente escreve no prompt padrão de análise de UTs, sem
+ * olhar justificativas anteriores nem o rascunho que está na tela.
  * Os números já vão calculados e escritos por extenso, para o modelo
  * copiar em vez de fazer contas.
  */
@@ -22,11 +23,12 @@ export interface ContextoJustificativa {
     meta: { percentual: string; valor: string; situacao: string };
     orcamento: { situacao: string };
   } | null;
+  /** Quadro de pessoal do mês (linha "Número de Colaboradores"); null se o balancete não trouxer */
+  colaboradores: { orcado: number; real: number } | null;
   /** Contas que mais se afastaram do orçado no mês, da maior diferença para a menor */
   impactos: { conta: string; tipo: 'receita' | 'custo'; orcado: string; real: string; leitura: string }[];
   /** O que o coordenador sabe da operação */
   contextoCoordenador: string;
-  rascunhoAtual: string;
 }
 
 const num = (n: number, casas: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: casas });
@@ -62,6 +64,49 @@ function lerConta(tipo: 'receita' | 'custo', orc: number, real: number, dif: num
   return dif < 0 ? `gasto ${d} acima do orçamento (piorou a margem)` : `gasto ${d} abaixo do orçamento, economia (melhorou a margem)`;
 }
 
+const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+
+/** "RECEITAS A FATURAR - SERVICOS PRESTADOS" → serviço "SERVICOS PRESTADOS" */
+const RE_RECEITA_PROVISIONADA = /^RECEITAS? (A FATURAR|FATURADAS?) ?- ?(.+)$/;
+const SERVICO_PRINCIPAL = 'SERVICOS PRESTADOS';
+
+interface ContaDoMes { conta: string; tipo: 'receita' | 'custo'; orc: number; real: number }
+
+/**
+ * Contas analíticas do mês, como o leitor entende os impactos:
+ * - impostos sobre o faturamento ficam de fora: acompanham a receita, que já
+ *   vai sem impostos em "resultado";
+ * - receita "a faturar" ou "faturada" soma na conta do serviço (a de mesmo
+ *   nome; sem ela, como em "BOLETIM DE MEDICAO", em SERVICOS PRESTADOS).
+ *   São ajustes de quando o serviço é faturado: soltas, viram receitas sem
+ *   orçamento de centenas de mil, positivas e negativas, que se anulam em
+ *   boa parte com a conta do serviço.
+ */
+function contasDoMes(arvore: ContaArvore[]): ContaDoMes[] {
+  const porCodigo = new Map(arvore.map((c) => [c.codigo, c]));
+  const ehImposto = (c: ContaArvore) => {
+    for (let a: ContaArvore | undefined = c; a; a = porCodigo.get(a.pai)) {
+      if (normalizar(a.nome || a.descricao).includes('IMPOSTO')) return true;
+    }
+    return false;
+  };
+  const contas: ContaDoMes[] = arvore
+    .filter((c) => c.folha && !(c.codigo.startsWith('3.1') && ehImposto(c)))
+    .map((c) => ({ conta: c.nome || c.descricao, tipo: c.codigo.startsWith('3.1') ? 'receita' : 'custo', orc: valor(c, 'orcMes'), real: valor(c, 'realMes') }));
+  const servicos = contas.filter((c) => c.tipo === 'receita' && !RE_RECEITA_PROVISIONADA.test(normalizar(c.conta)));
+  const servicoChamado = (nome: string) => servicos.find((c) => normalizar(c.conta) === nome);
+  for (const provisao of contas) {
+    const m = provisao.tipo === 'receita' ? RE_RECEITA_PROVISIONADA.exec(normalizar(provisao.conta)) : null;
+    const servico = m && (servicoChamado(m[2]) ?? servicoChamado(SERVICO_PRINCIPAL));
+    if (!servico) continue;
+    servico.orc += provisao.orc;
+    servico.real += provisao.real;
+    provisao.orc = 0;
+    provisao.real = 0;
+  }
+  return contas;
+}
+
 export function montarContexto(args: {
   utCodigo: string;
   utNome: string;
@@ -70,7 +115,6 @@ export function montarContexto(args: {
   linhas: LinhaBalancete[];
   arvore: ContaArvore[];
   contextoCoordenador: string;
-  rascunhoAtual: string;
 }): ContextoJustificativa {
   const { utCodigo, mes, meses, linhas, arvore } = args;
   const doMes = meses.find((m) => m.mes === mes)?.fechamento;
@@ -113,26 +157,31 @@ export function montarContexto(args: {
     };
   }
 
-  const impactos = arvore
-    .filter((c) => c.folha && Math.abs(variacao(c, 'mes')) >= 1)
-    .sort((a, b) => Math.abs(variacao(b, 'mes')) - Math.abs(variacao(a, 'mes')))
+  // Diferenças abaixo de R$ 500 não explicam o resultado
+  const impactos = contasDoMes(arvore)
+    .map((c) => ({ ...c, dif: c.real - c.orc }))
+    .filter((c) => Math.abs(c.dif) >= 500)
+    .sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif))
     .slice(0, 12)
     .map((c) => {
-      const tipo: 'receita' | 'custo' = c.codigo.startsWith('3.1') ? 'receita' : 'custo';
-      const orc = valor(c, 'orcMes');
-      const real = valor(c, 'realMes');
       // No balancete as despesas são negativas; para o leitor, custo é valor positivo
-      const mostrar = (n: number) => reaisPorExtenso(tipo === 'custo' ? -n : n);
-      return { conta: c.nome || c.descricao, tipo, orcado: mostrar(orc), real: mostrar(real), leitura: lerConta(tipo, orc, real, variacao(c, 'mes')) };
+      const mostrar = (n: number) => reaisPorExtenso(c.tipo === 'custo' ? -n : n);
+      return { conta: c.conta, tipo: c.tipo, orcado: mostrar(c.orc), real: mostrar(c.real), leitura: lerConta(c.tipo, c.orc, c.real, c.dif) };
     });
+
+  const quadro = linhas.find((l) => l.tipo === 'indicador' && normalizar(l.descricao).includes('COLABORADORES'));
+  const colaboradores =
+    quadro && (valor(quadro, 'orcMes') || valor(quadro, 'realMes'))
+      ? { orcado: Math.round(valor(quadro, 'orcMes')), real: Math.round(valor(quadro, 'realMes')) }
+      : null;
 
   return {
     ut: { codigo: utCodigo, nome: args.utNome || utMes?.nome || utCodigo },
     mes,
     mesRotulo: rotuloMes(mes),
     resultado,
+    colaboradores,
     impactos,
     contextoCoordenador: args.contextoCoordenador.trim(),
-    rascunhoAtual: args.rascunhoAtual.trim(),
   };
 }
