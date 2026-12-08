@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Loader2, ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,7 @@ const AdminLogin = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const voltarPara = (useLocation().state as { voltarPara?: string } | null)?.voltarPara ?? '/';
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,7 +25,7 @@ const AdminLogin = () => {
       setError('E-mail ou senha incorretos.');
       setLoading(false);
     } else {
-      navigate('/', { replace: true });
+      navigate(voltarPara, { replace: true });
     }
   };
 

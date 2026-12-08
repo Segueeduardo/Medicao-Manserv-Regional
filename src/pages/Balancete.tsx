@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ChevronRight, FileSpreadsheet, Loader2, Search, X, Upload, Trash2, TrendingUp, TrendingDown,
+  ChevronRight, CloudDownload, FileSpreadsheet, Loader2, Search, X, Upload, Trash2, TrendingUp, TrendingDown,
   ChevronsDownUp, ChevronsUpDown,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -549,14 +549,25 @@ const Balancete = () => {
   );
 
   const botaoImportar = podeImportar && !importando && (
-    <button
-      type="button"
-      onClick={() => setImportando(true)}
-      className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:opacity-90 transition-opacity text-sm"
-    >
-      <Upload className="w-4 h-4" />
-      Importar balancete
-    </button>
+    <div className="flex items-center gap-2 flex-wrap justify-center">
+      {perfil?.papel === 'admin' && (
+        <Link
+          to="/importar-sig"
+          className="border border-border bg-card px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-accent transition-colors text-sm"
+        >
+          <CloudDownload className="w-4 h-4" />
+          Puxar do SIG+
+        </Link>
+      )}
+      <button
+        type="button"
+        onClick={() => setImportando(true)}
+        className="bg-primary text-primary-foreground px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:opacity-90 transition-opacity text-sm"
+      >
+        <Upload className="w-4 h-4" />
+        Importar balancete
+      </button>
+    </div>
   );
 
   if (indice.length === 0) {
