@@ -27,7 +27,7 @@ export interface ContextoJustificativa {
   colaboradores: { orcado: number; real: number } | null;
   /** Contas que mais se afastaram do orçado no mês, da maior diferença para a menor */
   impactos: { conta: string; tipo: 'receita' | 'custo'; orcado: string; real: string; leitura: string }[];
-  /** O que o coordenador sabe da operação */
+  /** Área do coordenador (rascunho): o que ele conta da operação */
   contextoCoordenador: string;
 }
 
