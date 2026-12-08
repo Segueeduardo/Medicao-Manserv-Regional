@@ -145,10 +145,10 @@ const RascunhoJustificativa: React.FC<{
           </h3>
           <p className="text-sm text-muted-foreground mt-1">
             {isAdmin
-              ? 'O agente lê este balancete e escreve o rascunho no prompt padrão: faturamento, custos, margem, meta de 12% e os maiores impactos. Complete com o que você sabe da operação.'
+              ? 'O agente lê este balancete e escreve o rascunho no prompt padrão: faturamento, custos, margem, meta de 12% e os maiores impactos. Os motivos vêm da área do coordenador; os valores, sempre do balancete.'
               : veTudo
               ? 'Revise e ajuste o rascunho do coordenador ou do agente. Embaixo aparece quem salvou por último.'
-              : 'Escreva o rascunho e conte o que você sabe da operação. O administrador revisa e envia para o fechamento.'}
+              : 'Escreva o rascunho e conte na área do coordenador o que aconteceu na operação. O administrador revisa e envia para o fechamento.'}
           </p>
         </div>
         {utFechamento && (
@@ -190,7 +190,7 @@ const RascunhoJustificativa: React.FC<{
             </label>
             <div className="flex flex-col">
               <label className="block">
-                <span className="text-sm font-semibold">O que você sabe da operação</span>
+                <span className="text-sm font-semibold">Área do coordenador (rascunho)</span>
                 <textarea
                   value={contexto}
                   onChange={(e) => setContexto(e.target.value.slice(0, LIMITE))}
@@ -202,7 +202,7 @@ const RascunhoJustificativa: React.FC<{
               </label>
               <p className="mt-1 text-xs text-muted-foreground">
                 {isAdmin
-                  ? 'Vai junto para o agente e fica salvo com o rascunho.'
+                  ? 'Vai junto para o agente e fica salvo com o rascunho. Se algo aqui não bater com o balancete, vale o balancete.'
                   : veTudo
                   ? 'Anotações do coordenador; ficam salvas com o rascunho.'
                   : 'Fica salvo com o rascunho e ajuda o administrador a fechar o texto.'}
@@ -215,7 +215,7 @@ const RascunhoJustificativa: React.FC<{
                 className="mt-3 h-11 px-4 rounded-xl bg-brand text-brand-foreground font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50"
               >
                 {ocupado === 'gerar' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {ocupado === 'gerar' ? 'Escrevendo rascunho' : texto.trim() ? 'Melhorar rascunho com IA' : 'Gerar rascunho com IA'}
+                {ocupado === 'gerar' ? 'Escrevendo rascunho' : texto.trim() ? 'Gerar novo rascunho com IA' : 'Gerar rascunho com IA'}
               </button>
               )}
             </div>
