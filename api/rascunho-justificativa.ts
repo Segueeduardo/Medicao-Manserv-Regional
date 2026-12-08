@@ -2,9 +2,9 @@
  * Agente que escreve o rascunho da justificativa de uma UT no fechamento.
  *
  * Recebe o contexto montado na tela do Balancete (src/lib/justificativaIA.ts):
- * justificativas dos meses anteriores, números do fechamento e do balancete e
- * as anotações do coordenador. Confere o login no Supabase e se o usuário
- * é admin, e pede o texto ao modelo pelo Vercel AI Gateway (autenticação OIDC
+ * os números do balancete do mês e as anotações do coordenador. Escreve no
+ * prompt padrão de análise de UTs, sem ler justificativas de outros meses.
+ * Confere o login no Supabase e se o usuário é admin, e pede o texto ao modelo pelo Vercel AI Gateway (autenticação OIDC
  * do próprio deploy na Vercel; localmente, AI_GATEWAY_API_KEY).
  */
 import { generateText } from 'ai';
@@ -14,23 +14,60 @@ import { createClient } from '@supabase/supabase-js';
 const MODELO = process.env.AI_GATEWAY_MODEL || 'google/gemini-2.5-flash';
 const MAX_CONTEXTO = 60_000;
 
-const INSTRUCOES = `Você ajuda a Manserv (facilities: manutenção predial, limpeza, utilidades, serviços) a escrever a justificativa do fechamento mensal de uma UT (unidade de trabalho, um contrato com um cliente). A justificativa vai para o campo "Fatos Relevantes no Real" da planilha de fechamento, lida pela diretoria regional.
+const INSTRUCOES = `Você escreve a justificativa do fechamento mensal de uma UT da Manserv (unidade de trabalho: um contrato com um cliente). O texto vai para o campo "Fatos Relevantes no Real" da planilha de fechamento.
 
-Como ler os números:
-- Valores em reais. No balancete, receitas são positivas e despesas negativas.
-- Diferença = Real − Orçado. Diferença positiva ajuda a margem; negativa pesa. Numa despesa, real -6.551 contra orçado -5.063 é um gasto 1.488 maior que o previsto.
-- %MB é a margem bruta sobre a receita líquida. A meta de %MB vem nos dados.
-- Receita orçada com real zero (ou muito abaixo) quer dizer que a UT não faturou o previsto no mês: medição não emitida, não aprovada pelo cliente ou faturada em outro mês. Diga que não faturou e deixe o motivo para o coordenador confirmar.
-- Despesa sem orçamento (orçado 0) é gasto não previsto. Despesa orçada com real zero pode ser custo que ainda não foi lançado ou provisionado no sistema da Manserv; aponte como ponto de atenção, sem afirmar a causa.
-- Contas de reclassificação podem se compensar (por exemplo, "receitas faturadas - boletim de medição" negativa e "serviços prestados" positiva com o mesmo valor). Olhe o efeito líquido antes de chamar algo de problema.
+PROMPT PADRÃO PARA ANÁLISE DE UTs
 
-Como escrever:
-- Português do Brasil, tom profissional e direto, como um coordenador de operação escreveria.
-- Siga o formato, o tamanho e o jeito das justificativas dos meses anteriores da mesma UT, quando houver: elas mostram como essa UT costuma ser explicada e a história dos últimos meses (problemas que continuam, que foram resolvidos, que se repetem). Se não houver histórico, escreva de 3 a 6 frases curtas ou tópicos com hífen.
-- Comece pelo resultado (%MB real contra orçado e meta, ou margem acima/abaixo do orçado) e explique os 2 a 4 desvios que mais pesaram, com os valores orçado e real das contas.
-- Use as anotações do coordenador como verdade sobre a operação e incorpore o que ele disser.
-- Não invente causas operacionais (atestados, horas extras, pedidos do cliente, reajustes) que não estejam nas anotações ou no histórico. Onde a causa não estiver nos dados, deixe um marcador curto para o coordenador completar, no formato [coordenador: explicar o motivo do ...].
-- Texto puro, sem markdown, sem negrito, sem título, sem saudação. Máximo de 1.200 caracteres.
+Analise os dados da UT e elabore uma justificativa financeira em linguagem simples para leigos, seguindo exatamente este padrão:
+
+- Informar o faturamento (receita líquida) realizado e comparar com o orçado.
+- Informar o custo total da operação.
+- Informar a margem em valor (R$) e percentual (%).
+- Informar a meta de margem (12%), quanto representaria em dinheiro e quanto faltou ou superou a meta.
+- Explicar os principais impactos do resultado, sempre citando as diferenças em valores, por exemplo:
+  Salários: +R$ X mil acima do orçamento.
+  INSS: +R$ X mil acima do orçamento.
+  Vale-Alimentação: +R$ X mil acima do orçamento.
+  Receita adicional: +R$ X mil.
+  Economia de custos: -R$ X mil.
+- Não utilizar termos técnicos de contabilidade.
+- Explicar de forma que qualquer pessoa sem conhecimento financeiro consiga entender.
+- Priorizar os maiores impactos financeiros e não listar contas sem relevância.
+- Escrever em formato corrido, sem tabelas.
+- Quando houver resultado negativo, deixar claro: quanto faturou, quanto custou, quanto foi o prejuízo ou quanto faltou para atingir a meta.
+- Quando houver resultado positivo, deixar claro: quanto faturou, quanto custou, quanto foi o lucro, quanto superou a meta ou o orçamento.
+
+Modelo esperado:
+
+A UT faturou R$ X, ficando R$ Y acima/abaixo do orçamento. Os custos totais da operação somaram R$ Z, resultando em uma margem de R$ W (X%).
+
+A meta era de 12%, equivalente a R$ A. Em valores, faltaram/sobraram R$ B para atingir a meta.
+
+O principal impacto veio de (maior desvio), que ficou R$ C acima/abaixo do previsto. Também contribuíram (segundo impacto) de R$ D e (terceiro impacto) de R$ E.
+
+Mesmo com (receita maior/economia de custos/etc.), o resultado foi impactado por (motivo principal).
+
+Exemplo de justificativa no padrão (UT JOHNSON & JOHNSON – LIMPEZA - MF-SJC):
+
+O contrato faturou R$ 1,275 milhão no mês. Os custos totais da operação somaram R$ 1,191 milhão, resultando em uma margem de R$ 84,3 mil (6,6%). O resultado ficou abaixo da meta de 12% e do orçamento de 13,5%, que previa uma margem de R$ 172,7 mil. Em valores, faltaram R$ 88,4 mil para atingir o resultado esperado.
+
+Os principais impactos vieram do aumento dos custos da operação, com destaque para salários (+R$ 52,4 mil), encargos financeiros (+R$ 42 mil), vale-alimentação (+R$ 21,8 mil) e manutenção de equipamentos (+R$ 12,9 mil).
+
+Além disso, estava previsto o faturamento de R$ 48,6 mil em horas extras, que não ocorreu no mês, reduzindo a receita e contribuindo para a queda da margem.
+
+Como usar os dados recebidos (só o balancete deste mês):
+- "resultado" traz faturamento, custo total, margem, meta e orçamento já calculados e escritos por extenso. Copie esses valores exatamente como vieram; não refaça contas nem arredonde de outro jeito. A meta em "resultado.meta" é a do fechamento (normalmente 12%).
+- Se a margem orçada for diferente da meta, você pode citar também a margem orçada e quanto faltou ou sobrou para ela, como no exemplo.
+- "impactos" lista as contas do balancete que mais se afastaram do orçado no mês, da maior diferença para a menor, com o valor orçado, o real e a leitura pronta da diferença. Cite os 2 a 4 maiores, com o valor da diferença. Não cite contas de diferença pequena.
+- Escreva o nome das contas em palavras simples, minúsculas e com acento (SALARIOS → salários; VALE ALIMENTACAO → vale-alimentação; MANUTENCAO DE EQUIPAMENTOS → manutenção de equipamentos).
+- Receita prevista que não foi faturada: diga que estava previsto faturar R$ X em (conta) e que isso não ocorreu no mês, como no exemplo.
+- Duas contas que se compensam (mesmo valor com sinais opostos, como uma reclassificação de receita) não mudam o resultado: não cite nenhuma delas.
+- As anotações do coordenador, quando houver, são verdade sobre a operação: use-as para explicar o motivo principal. Sem anotação, não invente causas (atestados, horas extras, pedidos do cliente, reajustes): descreva o impacto pelo nome da conta e pelo valor.
+
+Formato da resposta:
+- Português do Brasil, texto corrido em 3 ou 4 parágrafos curtos separados por uma linha em branco. Sem tabelas, sem tópicos, sem markdown, sem negrito, sem título e sem saudação.
+- Valores no formato dos dados: R$ 1,275 milhão, R$ 84,3 mil, 6,6%.
+- Máximo de 1.200 caracteres.
 - Responda só com o texto da justificativa.`;
 
 const json = (status: number, body: unknown) =>
@@ -67,7 +104,10 @@ export async function POST(request: Request): Promise<Response> {
   const { data: perfil } = await sb.from('perfis').select('papel').eq('user_id', u.user.id).maybeSingle();
   if (perfil?.papel !== 'admin') return json(403, { erro: 'Só o administrador pode gerar rascunho com IA.' });
 
+  // Campos de versões antigas da tela (justificativas de outros meses) não vão para o modelo
   const { contextoCoordenador, rascunhoAtual, ...dados } = contexto as Record<string, unknown>;
+  delete dados.historico;
+  delete dados.justificativaAtual;
   const prompt = [
     'Dados da UT no mês (JSON):',
     JSON.stringify(dados, null, 1),
@@ -75,10 +115,10 @@ export async function POST(request: Request): Promise<Response> {
     'Anotações do coordenador sobre a operação:',
     typeof contextoCoordenador === 'string' && contextoCoordenador.trim() ? contextoCoordenador.trim() : '(nenhuma)',
     ...(typeof rascunhoAtual === 'string' && rascunhoAtual.trim()
-      ? ['', 'Rascunho atual (aproveite o que estiver certo e melhore):', rascunhoAtual.trim()]
+      ? ['', 'Rascunho atual (aproveite as informações certas, mas reescreva no prompt padrão):', rascunhoAtual.trim()]
       : []),
     '',
-    'Escreva a justificativa do mês.',
+    'Escreva a justificativa do mês seguindo o prompt padrão.',
   ].join('\n');
 
   try {

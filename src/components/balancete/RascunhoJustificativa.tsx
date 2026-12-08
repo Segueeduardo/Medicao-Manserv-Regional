@@ -111,7 +111,7 @@ const RascunhoJustificativa: React.FC<{
         throw new Error(corpo.detalhe ? `${base} Mensagem do AI Gateway: ${corpo.detalhe}` : base);
       }
       setTexto(String(corpo.texto ?? '').slice(0, LIMITE));
-      setAviso({ tipo: 'ok', texto: 'Rascunho gerado. Revise, complete os trechos entre colchetes e salve.' });
+      setAviso({ tipo: 'ok', texto: 'Rascunho gerado. Revise e salve.' });
     } catch (err) {
       setAviso({ tipo: 'erro', texto: err instanceof Error ? err.message : 'O agente não respondeu.' });
     } finally {
@@ -145,7 +145,7 @@ const RascunhoJustificativa: React.FC<{
           </h3>
           <p className="text-sm text-muted-foreground mt-1">
             {isAdmin
-              ? 'O agente lê as justificativas dos meses anteriores e este balancete e escreve um rascunho. Complete com o que você sabe da operação.'
+              ? 'O agente lê este balancete e escreve o rascunho no prompt padrão: faturamento, custos, margem, meta de 12% e os maiores impactos. Complete com o que você sabe da operação.'
               : veTudo
               ? 'Revise e ajuste o rascunho do coordenador ou do agente. Embaixo aparece quem salvou por último.'
               : 'Escreva o rascunho e conte o que você sabe da operação. O administrador revisa e envia para o fechamento.'}
