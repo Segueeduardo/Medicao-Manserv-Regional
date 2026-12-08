@@ -133,7 +133,23 @@ select u.id, x.codigo, x.nome
  ) as x(codigo, nome)
  where lower(u.email) = 'renata.silva@manserv.com.br';
 
--- Conferência: deve listar o admin, o gerente e os seis coordenadores com as UTs de cada um
+-- Coordenador: Roberto Fernandes
+insert into public.perfis (user_id, papel, nome)
+select id, 'coordenador', 'Roberto Fernandes' from auth.users where lower(email) = 'roberto.fernandes@manserv.com.br'
+on conflict (user_id) do update set papel = excluded.papel, nome = excluded.nome;
+
+delete from public.coordenador_uts
+ where user_id = (select id from auth.users where lower(email) = 'roberto.fernandes@manserv.com.br');
+
+insert into public.coordenador_uts (user_id, ut_codigo, ut_nome)
+select u.id, x.codigo, x.nome
+  from auth.users u
+ cross join (values
+   ('9.01.0384.034', 'JOHNSON & JOHNSON-MF-GUARULHOS')
+ ) as x(codigo, nome)
+ where lower(u.email) = 'roberto.fernandes@manserv.com.br';
+
+-- Conferência: deve listar o admin, o gerente e os sete coordenadores com as UTs de cada um
 select u.email, p.papel, p.nome, c.ut_codigo, c.ut_nome
   from public.perfis p
   join auth.users u on u.id = p.user_id
