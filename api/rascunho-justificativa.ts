@@ -3,7 +3,9 @@
  *
  * Recebe o contexto montado na tela do Balancete (src/lib/justificativaIA.ts):
  * os números do balancete do mês e as anotações do coordenador. Escreve no
- * prompt padrão de análise de UTs, sem ler justificativas de outros meses.
+ * prompt padrão de análise de UTs, sem ler justificativas de outros meses nem
+ * o rascunho que está na tela (um rascunho antigo puxava o texto novo para
+ * os mesmos erros).
  * Confere o login no Supabase e se o usuário é admin, e pede o texto ao modelo pelo Vercel AI Gateway (autenticação OIDC
  * do próprio deploy na Vercel; localmente, AI_GATEWAY_API_KEY).
  */
@@ -39,9 +41,9 @@ Analise os dados da UT e elabore uma justificativa financeira em linguagem simpl
 
 Modelo esperado:
 
-A UT faturou R$ X, ficando R$ Y acima/abaixo do orçamento. Os custos totais da operação somaram R$ Z, resultando em uma margem de R$ W (X%).
+A UT faturou R$ X, já sem os impostos, ficando R$ Y acima/abaixo do orçamento de R$ O. Os custos totais da operação somaram R$ Z, resultando em uma margem de R$ W (X%).
 
-A meta era de 12%, equivalente a R$ A. Em valores, faltaram/sobraram R$ B para atingir a meta.
+A meta era de 12%, equivalente a R$ A. Em valores, faltaram R$ B para atingir a meta. (Quando a margem passa da meta: Em valores, a margem superou a meta em R$ B.)
 
 O principal impacto veio de (maior desvio), que ficou R$ C acima/abaixo do previsto. Também contribuíram (segundo impacto) de R$ D e (terceiro impacto) de R$ E.
 
@@ -57,17 +59,22 @@ Além disso, estava previsto o faturamento de R$ 48,6 mil em horas extras, que n
 
 Como usar os dados recebidos (só o balancete deste mês):
 - "resultado" traz faturamento, custo total, margem, meta e orçamento já calculados e escritos por extenso. Copie esses valores exatamente como vieram; não refaça contas nem arredonde de outro jeito. A meta em "resultado.meta" é a do fechamento (normalmente 12%).
+- O faturamento é a receita líquida, já sem os impostos (é menor que o valor bruto que aparece no SIG+). Diga isso e cite o valor orçado junto com a diferença ("R$ Y abaixo do orçamento de R$ O"), para o leitor conferir.
+- Para a meta e o orçamento, use as frases de "resultado.meta.situacao" e "resultado.orcamento.situacao": "faltaram R$ X para atingir a meta" ou "a margem superou a meta em R$ X". Nunca escreva "sobraram R$ X para atingir a meta".
 - Se a margem orçada for diferente da meta, você pode citar também a margem orçada e quanto faltou ou sobrou para ela, como no exemplo.
+- "colaboradores" traz o quadro de pessoal orçado e o real do mês. Se forem diferentes, cite os dois números ao falar de salários e encargos ("a operação teve N colaboradores, contra M previstos"). Não diga o motivo da diferença, a não ser que o coordenador explique.
 - "impactos" lista as contas do balancete que mais se afastaram do orçado no mês, da maior diferença para a menor, com o valor orçado, o real e a leitura pronta da diferença. Cite os 2 a 4 maiores, com o valor da diferença. Não cite contas de diferença pequena.
 - Escreva o nome das contas em palavras simples, minúsculas e com acento (SALARIOS → salários; VALE ALIMENTACAO → vale-alimentação; MANUTENCAO DE EQUIPAMENTOS → manutenção de equipamentos).
 - Receita prevista que não foi faturada: diga que estava previsto faturar R$ X em (conta) e que isso não ocorreu no mês, como no exemplo.
 - Duas contas que se compensam (mesmo valor com sinais opostos, como uma reclassificação de receita) não mudam o resultado: não cite nenhuma delas.
-- As anotações do coordenador, quando houver, são verdade sobre a operação: use-as para explicar o motivo principal. Sem anotação, não invente causas (atestados, horas extras, pedidos do cliente, reajustes): descreva o impacto pelo nome da conta e pelo valor.
+- As anotações do coordenador explicam os motivos (por que algo aconteceu). Os valores vêm sempre dos dados: se o coordenador citar um valor diferente do balancete, use o do balancete. Quando o coordenador citar uma conta que está em "impactos", cite essa conta.
+- Se uma anotação contradisser os números (por exemplo, diz que o faturamento ficou acima do previsto e o balancete mostra abaixo), não use essa anotação no texto nem tente conciliar as duas versões. Depois do último parágrafo, acrescente uma linha que comece com "[Conferir:" e termine com "]", dizendo em uma frase o que não bate, para o admin revisar.
+- Sem anotação, não invente causas (atestados, horas extras, pedidos do cliente, reajustes): descreva o impacto pelo nome da conta e pelo valor.
 
 Formato da resposta:
 - Português do Brasil, texto corrido em 3 ou 4 parágrafos curtos separados por uma linha em branco. Sem tabelas, sem tópicos, sem markdown, sem negrito, sem título e sem saudação.
 - Valores no formato dos dados: R$ 1,275 milhão, R$ 84,3 mil, 6,6%.
-- Máximo de 1.200 caracteres.
+- Máximo de 1.200 caracteres, sem contar a linha [Conferir: ...].
 - Responda só com o texto da justificativa.`;
 
 const json = (status: number, body: unknown) =>
@@ -83,7 +90,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const bruto = await request.text();
   if (bruto.length > MAX_CONTEXTO) return json(413, { erro: 'Dados demais para o agente.' });
-  let contexto: { ut?: { codigo?: unknown }; contextoCoordenador?: unknown; rascunhoAtual?: unknown };
+  let contexto: { ut?: { codigo?: unknown }; contextoCoordenador?: unknown };
   try {
     contexto = JSON.parse(bruto).contexto;
   } catch {
@@ -104,19 +111,17 @@ export async function POST(request: Request): Promise<Response> {
   const { data: perfil } = await sb.from('perfis').select('papel').eq('user_id', u.user.id).maybeSingle();
   if (perfil?.papel !== 'admin') return json(403, { erro: 'Só o administrador pode gerar rascunho com IA.' });
 
-  // Campos de versões antigas da tela (justificativas de outros meses) não vão para o modelo
-  const { contextoCoordenador, rascunhoAtual, ...dados } = contexto as Record<string, unknown>;
+  // Campos de versões antigas da tela (justificativas de outros meses, rascunho atual) não vão para o modelo
+  const { contextoCoordenador, ...dados } = contexto as Record<string, unknown>;
   delete dados.historico;
   delete dados.justificativaAtual;
+  delete dados.rascunhoAtual;
   const prompt = [
     'Dados da UT no mês (JSON):',
     JSON.stringify(dados, null, 1),
     '',
     'Anotações do coordenador sobre a operação:',
     typeof contextoCoordenador === 'string' && contextoCoordenador.trim() ? contextoCoordenador.trim() : '(nenhuma)',
-    ...(typeof rascunhoAtual === 'string' && rascunhoAtual.trim()
-      ? ['', 'Rascunho atual (aproveite as informações certas, mas reescreva no prompt padrão):', rascunhoAtual.trim()]
-      : []),
     '',
     'Escreva a justificativa do mês seguindo o prompt padrão.',
   ].join('\n');

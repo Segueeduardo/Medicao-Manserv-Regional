@@ -93,7 +93,7 @@ const RascunhoJustificativa: React.FC<{
   };
 
   const gerar = async () => {
-    if (texto.trim() && !window.confirm('O agente vai reescrever o rascunho usando o texto atual como base. Continuar?')) return;
+    if (texto.trim() && !window.confirm('O agente vai trocar o rascunho atual por um novo, escrito a partir do balancete e das anotações. Continuar?')) return;
     setOcupado('gerar');
     setAviso(null);
     try {
@@ -101,7 +101,7 @@ const RascunhoJustificativa: React.FC<{
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${session?.access_token ?? ''}` },
         body: JSON.stringify({
-          contexto: montarContexto({ utCodigo, utNome, mes, meses, linhas, arvore, contextoCoordenador: contexto, rascunhoAtual: texto }),
+          contexto: montarContexto({ utCodigo, utNome, mes, meses, linhas, arvore, contextoCoordenador: contexto }),
         }),
       });
       const corpo = (r.headers.get('content-type') ?? '').includes('application/json') ? await r.json() : null;
