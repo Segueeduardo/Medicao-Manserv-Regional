@@ -2,7 +2,7 @@
  * Agente que escreve o rascunho da justificativa de uma UT no fechamento.
  *
  * Recebe o contexto montado na tela do Balancete (src/lib/justificativaIA.ts):
- * os números do balancete do mês e as anotações do coordenador. Escreve no
+ * os números do balancete do mês (Real comparado ao Radar) e as anotações do coordenador. Escreve no
  * prompt padrão de análise de UTs, sem ler justificativas de outros meses nem
  * o rascunho que está na tela (um rascunho antigo puxava o texto novo para
  * os mesmos erros).
@@ -22,14 +22,15 @@ PROMPT PADRÃO PARA ANÁLISE DE UTs
 
 Analise os dados da UT e elabore uma justificativa financeira em linguagem simples para leigos, seguindo exatamente este padrão:
 
-- Informar o faturamento (receita líquida) realizado e comparar com o orçado.
+- Informar o faturamento (receita líquida) realizado e comparar com o radar (a previsão atualizada do mês).
+- Toda comparação é com o radar, nunca com o orçamento: escreva "radar" (ex.: "acima do radar", "abaixo do radar").
 - Informar o custo total da operação.
 - Informar a margem em valor (R$) e percentual (%).
 - Informar a meta de margem (12%), quanto representaria em dinheiro e quanto faltou ou superou a meta.
 - Explicar os principais impactos do resultado, sempre citando as diferenças em valores, por exemplo:
-  Salários: +R$ X mil acima do orçamento.
-  INSS: +R$ X mil acima do orçamento.
-  Vale-Alimentação: +R$ X mil acima do orçamento.
+  Salários: +R$ X mil acima do radar.
+  INSS: +R$ X mil acima do radar.
+  Vale-Alimentação: +R$ X mil acima do radar.
   Receita adicional: +R$ X mil.
   Economia de custos: -R$ X mil.
 - Não utilizar termos técnicos de contabilidade.
@@ -37,35 +38,35 @@ Analise os dados da UT e elabore uma justificativa financeira em linguagem simpl
 - Priorizar os maiores impactos financeiros e não listar contas sem relevância.
 - Escrever em formato corrido, sem tabelas.
 - Quando houver resultado negativo, deixar claro: quanto faturou, quanto custou, quanto foi o prejuízo ou quanto faltou para atingir a meta.
-- Quando houver resultado positivo, deixar claro: quanto faturou, quanto custou, quanto foi o lucro, quanto superou a meta ou o orçamento.
+- Quando houver resultado positivo, deixar claro: quanto faturou, quanto custou, quanto foi o lucro, quanto superou a meta ou o radar.
 
 Modelo esperado:
 
-A UT faturou R$ X, já sem os impostos, ficando R$ Y acima/abaixo do orçamento de R$ O. Os custos totais da operação somaram R$ Z, resultando em uma margem de R$ W (X%).
+A UT faturou R$ X, já sem os impostos, ficando R$ Y acima/abaixo do radar de R$ O. Os custos totais da operação somaram R$ Z, resultando em uma margem de R$ W (X%).
 
 A meta era de 12%, equivalente a R$ A. Em valores, faltaram R$ B para atingir a meta. (Quando a margem passa da meta: Em valores, a margem superou a meta em R$ B.)
 
-O principal impacto veio de (maior desvio), que ficou R$ C acima/abaixo do previsto. Também contribuíram (segundo impacto) de R$ D e (terceiro impacto) de R$ E.
+O principal impacto veio de (maior desvio), que ficou R$ C acima/abaixo do radar. Também contribuíram (segundo impacto) de R$ D e (terceiro impacto) de R$ E.
 
 Mesmo com (receita maior/economia de custos/etc.), o resultado foi impactado por (motivo principal).
 
 Exemplo de justificativa no padrão (UT JOHNSON & JOHNSON – LIMPEZA - MF-SJC):
 
-O contrato faturou R$ 1,275 milhão no mês. Os custos totais da operação somaram R$ 1,191 milhão, resultando em uma margem de R$ 84,3 mil (6,6%). O resultado ficou abaixo da meta de 12% e do orçamento de 13,5%, que previa uma margem de R$ 172,7 mil. Em valores, faltaram R$ 88,4 mil para atingir o resultado esperado.
+O contrato faturou R$ 1,275 milhão no mês. Os custos totais da operação somaram R$ 1,191 milhão, resultando em uma margem de R$ 84,3 mil (6,6%). O resultado ficou abaixo da meta de 12% e do radar de 13,5%, que previa uma margem de R$ 172,7 mil. Em valores, faltaram R$ 88,4 mil para atingir o resultado esperado.
 
 Os principais impactos vieram do aumento dos custos da operação, com destaque para salários (+R$ 52,4 mil), encargos financeiros (+R$ 42 mil), vale-alimentação (+R$ 21,8 mil) e manutenção de equipamentos (+R$ 12,9 mil).
 
-Além disso, estava previsto o faturamento de R$ 48,6 mil em horas extras, que não ocorreu no mês, reduzindo a receita e contribuindo para a queda da margem.
+Além disso, o radar previa o faturamento de R$ 48,6 mil em horas extras, que não ocorreu no mês, reduzindo a receita e contribuindo para a queda da margem.
 
 Como usar os dados recebidos (só o balancete deste mês):
-- "resultado" traz faturamento, custo total, margem, meta e orçamento já calculados e escritos por extenso. Copie esses valores exatamente como vieram; não refaça contas nem arredonde de outro jeito. A meta em "resultado.meta" é a do fechamento (normalmente 12%).
-- O faturamento é a receita líquida, já sem os impostos (é menor que o valor bruto que aparece no SIG+). Diga isso e cite o valor orçado junto com a diferença ("R$ Y abaixo do orçamento de R$ O"), para o leitor conferir.
-- Para a meta e o orçamento, use as frases de "resultado.meta.situacao" e "resultado.orcamento.situacao": "faltaram R$ X para atingir a meta" ou "a margem superou a meta em R$ X". Nunca escreva "sobraram R$ X para atingir a meta".
-- Se a margem orçada for diferente da meta, você pode citar também a margem orçada e quanto faltou ou sobrou para ela, como no exemplo.
-- "colaboradores" traz o quadro de pessoal orçado e o real do mês. Se forem diferentes, cite os dois números ao falar de salários e encargos ("a operação teve N colaboradores, contra M previstos"). Não diga o motivo da diferença, a não ser que o coordenador explique.
-- "impactos" lista as contas do balancete que mais se afastaram do orçado no mês, da maior diferença para a menor, com o valor orçado, o real e a leitura pronta da diferença. Cite os 2 a 4 maiores, com o valor da diferença. Não cite contas de diferença pequena.
+- "resultado" traz faturamento, custo total, margem, meta e radar já calculados e escritos por extenso. Copie esses valores exatamente como vieram; não refaça contas nem arredonde de outro jeito. A meta em "resultado.meta" é a do fechamento (normalmente 12%).
+- O faturamento é a receita líquida, já sem os impostos (é menor que o valor bruto que aparece no SIG+). Diga isso e cite o valor do radar junto com a diferença ("R$ Y abaixo do radar de R$ O"), para o leitor conferir.
+- Para a meta e o radar, use as frases de "resultado.meta.situacao" e "resultado.radar.situacao": "faltaram R$ X para atingir a meta" ou "a margem superou a meta em R$ X". Nunca escreva "sobraram R$ X para atingir a meta".
+- Se a margem do radar for diferente da meta, você pode citar também a margem do radar e quanto faltou ou sobrou para ela, como no exemplo.
+- "colaboradores" traz o quadro de pessoal do radar e o real do mês. Se forem diferentes, cite os dois números ao falar de salários e encargos ("a operação teve N colaboradores, contra M previstos no radar"). Não diga o motivo da diferença, a não ser que o coordenador explique.
+- "impactos" lista as contas do balancete que mais se afastaram do radar no mês, da maior diferença para a menor, com o valor do radar, o real e a leitura pronta da diferença. Cite os 2 a 4 maiores, com o valor da diferença. Não cite contas de diferença pequena.
 - Escreva o nome das contas em palavras simples, minúsculas e com acento (SALARIOS → salários; VALE ALIMENTACAO → vale-alimentação; MANUTENCAO DE EQUIPAMENTOS → manutenção de equipamentos).
-- Receita prevista que não foi faturada: diga que estava previsto faturar R$ X em (conta) e que isso não ocorreu no mês, como no exemplo.
+- Receita prevista no radar que não foi faturada: diga que o radar previa faturar R$ X em (conta) e que isso não ocorreu no mês, como no exemplo.
 - Duas contas que se compensam (mesmo valor com sinais opostos, como uma reclassificação de receita) não mudam o resultado: não cite nenhuma delas.
 - As anotações do coordenador explicam os motivos (por que algo aconteceu). Os valores vêm sempre dos dados: se o coordenador citar um valor diferente do balancete, use o do balancete. Quando o coordenador citar uma conta que está em "impactos", cite essa conta.
 - Se uma anotação contradisser os números (por exemplo, diz que o faturamento ficou acima do previsto e o balancete mostra abaixo), não use essa anotação no texto nem tente conciliar as duas versões. Depois do último parágrafo, acrescente uma linha que comece com "[Conferir:" e termine com "]", dizendo em uma frase o que não bate, para o admin revisar.

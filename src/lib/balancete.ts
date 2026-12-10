@@ -170,11 +170,15 @@ export function percentualApos(linhas: LinhaBalancete[], base: LinhaBalancete | 
 }
 
 /**
- * Variação contra o orçado. Receitas são positivas e despesas negativas no
- * balancete, então Real − Orç positivo sempre ajuda a margem e negativo pesa.
+ * Variação contra o radar (a previsão atualizada do SIG+). Receitas são
+ * positivas e despesas negativas no balancete, então Real − Radar positivo
+ * sempre ajuda a margem e negativo pesa.
  */
 export const variacao = (l: LinhaBalancete, periodo: 'mes' | 'acum') =>
-  periodo === 'mes' ? valor(l, 'realMes') - valor(l, 'orcMes') : valor(l, 'realAcum') - valor(l, 'orcAcum');
+  periodo === 'mes' ? valor(l, 'realMes') - valor(l, 'radarMes') : valor(l, 'realAcum') - valor(l, 'radarAcum');
+
+/** O balancete trouxe a coluna (o Radar pode faltar em arquivos sem essa coluna) */
+export const temColuna = (linhas: LinhaBalancete[], c: Coluna) => linhas.some((l) => l.v[COLUNAS.indexOf(c)] !== null);
 
 /** Grupo de topo da conta para exibição ("3.1" receitas, "3.2" custos...) */
 export function grupoDaConta(codigo: string): string {
