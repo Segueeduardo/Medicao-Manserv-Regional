@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { FiltroCoordenador, useCoordenadorFiltro } from '../context/CoordenadorFiltroContext';
 import type { BalanceteUT, Coluna, ContaArvore, LinhaBalancete } from '../types/balancete.types';
 import {
-  acharResumo, grupoDaConta, lerLinhaTabela, montarArvore, percentualApos, valor, variacao,
+  acharResumo, grupoDaConta, lerLinhaTabela, montarArvore, percentualApos, temColuna, valor, variacao,
 } from '../lib/balancete';
 import { fmtMoeda, fmtPct, fmtPP, rotuloMes, rotuloMesCurto } from '../lib/fechamento';
 import ImportarBalancete from '../components/balancete/ImportarBalancete';
@@ -36,19 +36,19 @@ const sinal = (n: number) => `${n > 0 ? '+' : ''}${fmtNum(n)}`;
 const corVar = (n: number) =>
   Math.abs(n) < 0.5 ? 'text-muted-foreground' : n > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400';
 
-/** Real − Orç em % do orçado (null quando não havia orçamento) */
-const varPct = (dif: number, orc: number) => (Math.abs(orc) < 0.5 ? null : (dif / Math.abs(orc)) * 100);
+/** Real − Radar em % do radar (null quando o radar estava zerado) */
+const varPct = (dif: number, radar: number) => (Math.abs(radar) < 0.5 ? null : (dif / Math.abs(radar)) * 100);
 
 /* ────────── Indicadores do topo ────────── */
 
-const Indicador: React.FC<{ titulo: string; real: string; orcado: string; dif: string; favoravel: boolean | null }> = ({
-  titulo, real, orcado, dif, favoravel,
+const Indicador: React.FC<{ titulo: string; real: string; radar: string; dif: string; favoravel: boolean | null }> = ({
+  titulo, real, radar, dif, favoravel,
 }) => (
   <div>
     <p className="text-sm text-white/60">{titulo}</p>
     <p className="mt-1 text-2xl md:text-3xl font-bold tracking-tight tabular-nums">{real}</p>
     <p className="mt-1 text-xs text-white/60 tabular-nums">
-      Orçado {orcado},{' '}
+      Radar {radar},{' '}
       <span className={`font-semibold whitespace-nowrap ${favoravel === null ? 'text-white' : favoravel ? 'text-emerald-300' : 'text-red-300'}`}>
         {dif}
       </span>
@@ -59,13 +59,13 @@ const Indicador: React.FC<{ titulo: string; real: string; orcado: string; dif: s
 /* ────────── O que explica o resultado ────────── */
 
 /**
- * Um quadro só: se a margem ficou abaixo do orçado, mostra o que mais pesou;
+ * Um quadro só: se a margem ficou abaixo do radar, mostra o que mais pesou;
  * se ficou acima, o que mais ajudou. Dá para ver o outro lado num clique.
  */
 const Analise: React.FC<{
   folhas: ContaArvore[];
   periodo: Periodo;
-  /** Margem real − orçada no período (positivo = acima do orçado) */
+  /** Margem real − radar no período (positivo = acima do radar) */
   difMargem: number;
   onAbrir: (c: ContaArvore) => void;
 }> = ({ folhas, periodo, difMargem, onAbrir }) => {
@@ -95,7 +95,7 @@ const Analise: React.FC<{
           <p className="text-sm text-muted-foreground mt-1">
             A margem ficou{' '}
             <strong className={foiBem ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
-              {fmtMoeda(Math.abs(difMargem))} {foiBem ? 'acima' : 'abaixo'} do orçado
+              {fmtMoeda(Math.abs(difMargem))} {foiBem ? 'acima' : 'abaixo'} do radar
             </strong>{' '}
             {quando}.
           </p>
@@ -113,7 +113,7 @@ const Analise: React.FC<{
 
       {itens.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {lado === 'pesou' ? 'Nenhuma conta abaixo do orçado.' : 'Nenhuma conta acima do orçado.'}
+          {lado === 'pesou' ? 'Nenhuma conta abaixo do radar.' : 'Nenhuma conta acima do radar.'}
         </p>
       ) : (
         <div className="overflow-x-auto -mx-2">
@@ -121,7 +121,7 @@ const Analise: React.FC<{
             <thead>
               <tr className="text-xs">
                 <th className="px-2 pb-2 font-semibold text-muted-foreground">Conta</th>
-                <th className="px-2 pb-2 font-bold text-foreground text-right w-32">Orçado</th>
+                <th className="px-2 pb-2 font-bold text-foreground text-right w-32">Radar</th>
                 <th className="px-2 pb-2 font-bold text-foreground text-right w-32">Real</th>
                 <th className="px-2 pb-2 font-semibold text-muted-foreground text-right w-32">Diferença</th>
               </tr>
@@ -145,7 +145,7 @@ const Analise: React.FC<{
                       </span>
                     </td>
                     <td className="px-2 py-2.5 border-t border-border/60 align-top text-right text-base font-semibold tabular-nums whitespace-nowrap">
-                      {fmtNum(valor(c, k.orc))}
+                      {fmtNum(valor(c, k.radar))}
                     </td>
                     <td className="px-2 py-2.5 border-t border-border/60 align-top text-right text-base font-bold tabular-nums whitespace-nowrap">
                       {fmtNum(valor(c, k.real))}
@@ -164,18 +164,18 @@ const Analise: React.FC<{
   );
 };
 
-/* ────────── Ponte do orçado ao real por grupo ────────── */
+/* ────────── Ponte do radar ao real por grupo ────────── */
 
-const Ponte: React.FC<{ grupos: ContaArvore[]; periodo: Periodo; mbOrc: number; mbReal: number; onAbrir: (c: ContaArvore) => void }> = ({
-  grupos, periodo, mbOrc, mbReal, onAbrir,
+const Ponte: React.FC<{ grupos: ContaArvore[]; periodo: Periodo; mbRadar: number; mbReal: number; onAbrir: (c: ContaArvore) => void }> = ({
+  grupos, periodo, mbRadar, mbReal, onAbrir,
 }) => {
   const comVar = grupos.filter((g) => Math.abs(variacao(g, periodo)) >= 0.5);
   const max = Math.max(1, ...comVar.map((g) => Math.abs(variacao(g, periodo))));
   return (
     <div className="bg-card rounded-2xl border border-border p-5">
-      <h3 className="text-sm font-bold mb-1">Do orçado ao real, por grupo de contas</h3>
+      <h3 className="text-sm font-bold mb-1">Do radar ao real, por grupo de contas</h3>
       <p className="text-xs text-muted-foreground mb-4">
-        Margem bruta orçada de <strong className="text-foreground">{fmtMoeda(mbOrc)}</strong>; cada grupo soma ou tira até chegar à real de{' '}
+        Margem bruta do radar de <strong className="text-foreground">{fmtMoeda(mbRadar)}</strong>; cada grupo soma ou tira até chegar à real de{' '}
         <strong className="text-foreground">{fmtMoeda(mbReal)}</strong>.
       </p>
       <ul className="space-y-2">
@@ -214,15 +214,15 @@ const Ponte: React.FC<{ grupos: ContaArvore[]; periodo: Periodo; mbOrc: number; 
 
 const LinhaValores: React.FC<{ l: LinhaBalancete; periodo: Periodo; pct?: boolean }> = ({ l, periodo, pct }) => {
   const k = COLS[periodo];
-  const orc = valor(l, k.orc);
+  const radar = valor(l, k.radar);
   const real = valor(l, k.real);
-  const d = real - orc;
-  const p = varPct(d, orc);
+  const d = real - radar;
+  const p = varPct(d, radar);
   const f = pct ? (n: number) => fmtPct(n) : fmtNum;
   return (
     <>
-      <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-semibold bg-muted/40">{f(orc)}</td>
-      <td className="px-3 py-2 text-xs text-right tabular-nums whitespace-nowrap text-muted-foreground">{f(valor(l, k.radar))}</td>
+      <td className="px-3 py-2 text-xs text-right tabular-nums whitespace-nowrap text-muted-foreground">{f(valor(l, k.orc))}</td>
+      <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-semibold bg-muted/40">{f(radar)}</td>
       <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-bold bg-muted/40">{f(real)}</td>
       <td className={`px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap font-semibold ${pct ? '' : corVar(d)}`}>
         {pct ? fmtPP(d) : sinal(d)}
@@ -341,10 +341,10 @@ const TabelaBalancete: React.FC<{
           <thead>
             <tr className="bg-muted">
               <th className="px-5 py-3 text-xs font-semibold text-muted-foreground border-b border-border">Descrição da conta</th>
-              <th className="px-3 py-3 text-sm font-bold text-foreground border-b border-border text-right">Orçado</th>
-              <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Radar</th>
+              <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Orçado</th>
+              <th className="px-3 py-3 text-sm font-bold text-foreground border-b border-border text-right">Radar</th>
               <th className="px-3 py-3 text-sm font-bold text-foreground border-b border-border text-right">Real</th>
-              <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Real − Orç.</th>
+              <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">Real − Radar</th>
               <th className="px-3 py-3 text-xs font-semibold text-muted-foreground border-b border-border text-right">%</th>
             </tr>
           </thead>
@@ -601,7 +601,8 @@ const Balancete = () => {
 
   const folhas = arvore.filter((c) => c.folha);
   // Sem a linha de margem no arquivo, soma as variações das contas
-  const difMargem = mb ? valor(mb, k.real) - valor(mb, k.orc) : folhas.reduce((s, c) => s + variacao(c, periodo), 0);
+  const difMargem = mb ? valor(mb, k.real) - valor(mb, k.radar) : folhas.reduce((s, c) => s + variacao(c, periodo), 0);
+  const semRadar = !!atual && !temColuna(linhas, k.radar);
   const grupos = arvore.filter((c) => c.nivel === 0);
 
   const utFechamento = atual
@@ -610,14 +611,14 @@ const Balancete = () => {
 
   const ind = (l: LinhaBalancete | undefined, titulo: string) => {
     if (!l) return null;
-    const orc = valor(l, k.orc);
+    const radar = valor(l, k.radar);
     const real = valor(l, k.real);
-    const d = real - orc;
+    const d = real - radar;
     return (
       <Indicador
         titulo={titulo}
         real={fmtMoeda(real)}
-        orcado={fmtMoeda(orc)}
+        radar={fmtMoeda(radar)}
         dif={`${d > 0 ? '+' : ''}${fmtMoeda(d)}`}
         favoravel={Math.abs(d) < 0.5 ? null : d > 0}
       />
@@ -728,6 +729,13 @@ const Balancete = () => {
         </div>
       ) : (
         <>
+          {semRadar && (
+            <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+              Este balancete veio sem a coluna Radar {periodo === 'mes' ? 'do mês' : 'acumulado'}, então as diferenças abaixo
+              aparecem contra zero. Puxe ou importe de novo do SIG+ com a coluna Radar.
+            </p>
+          )}
+
           <section className="bg-ink text-ink-foreground rounded-2xl p-6 md:p-8" aria-label="Resultado da UT">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x lg:divide-white/15">
               <div className="lg:pr-8">
@@ -737,9 +745,9 @@ const Balancete = () => {
                 </p>
                 {mbPct && (
                   <p className="mt-2 text-xs text-white/60 tabular-nums">
-                    Orçado {fmtPct(valor(mbPct, k.orc))},{' '}
-                    <span className={`font-semibold ${valor(mbPct, k.real) >= valor(mbPct, k.orc) ? 'text-emerald-300' : 'text-red-300'}`}>
-                      {fmtPP(valor(mbPct, k.real) - valor(mbPct, k.orc))}
+                    Radar {fmtPct(valor(mbPct, k.radar))},{' '}
+                    <span className={`font-semibold ${valor(mbPct, k.real) >= valor(mbPct, k.radar) ? 'text-emerald-300' : 'text-red-300'}`}>
+                      {fmtPP(valor(mbPct, k.real) - valor(mbPct, k.radar))}
                     </span>
                   </p>
                 )}
@@ -750,8 +758,8 @@ const Balancete = () => {
             </div>
             {colab && (
               <p className="mt-6 pt-5 border-t border-white/15 text-xs text-white/60 tabular-nums">
-                Colaboradores: real <strong className="text-white">{fmtNum(valor(colab, k.real))}</strong>, orçado {fmtNum(valor(colab, k.orc))}, radar{' '}
-                {fmtNum(valor(colab, k.radar))}.{' '}
+                Colaboradores: real <strong className="text-white">{fmtNum(valor(colab, k.real))}</strong>, radar {fmtNum(valor(colab, k.radar))}, orçado{' '}
+                {fmtNum(valor(colab, k.orc))}.{' '}
                 Atualizado em {new Date(atual.atualizadoEm).toLocaleDateString('pt-BR')}.
               </p>
             )}
@@ -776,7 +784,7 @@ const Balancete = () => {
             utFechamento={utFechamento}
           />
 
-          {mb && <Ponte grupos={grupos} periodo={periodo} mbOrc={valor(mb, k.orc)} mbReal={valor(mb, k.real)} onAbrir={abrirConta} />}
+          {mb && <Ponte grupos={grupos} periodo={periodo} mbRadar={valor(mb, k.radar)} mbReal={valor(mb, k.real)} onAbrir={abrirConta} />}
 
           <TabelaBalancete
             linhas={linhas}
